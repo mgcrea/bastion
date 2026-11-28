@@ -674,6 +674,8 @@ wiring-check: $(KIT_MODULE)/MCPKitWiring.swiftmodule ## Assert the config merge 
 		apps/apple/Bastion/WorkspaceScope.swift \
 		apps/apple/Bastion/MainPane.swift \
 		apps/apple/Bastion/WorkspaceSidebar.swift \
+		apps/apple/Bastion/ProjectFiles.swift \
+		apps/apple/Bastion/GitExclude.swift \
 		scripts/wiring-check.swift
 	@apps/apple/.build/wiring-check
 
@@ -707,6 +709,7 @@ skills-check: ## Assert skill discovery, the link plan and the git exclude block
 		apps/apple/Bastion/SkillCatalog.swift \
 		apps/apple/Bastion/SkillLinks.swift \
 		apps/apple/Bastion/SkillLinker.swift \
+		apps/apple/Bastion/GitExclude.swift \
 		scripts/skills-check.swift
 	@apps/apple/.build/skills-check
 

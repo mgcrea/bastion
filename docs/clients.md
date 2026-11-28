@@ -11,7 +11,7 @@ Eight **clients**, which is not quite eight rows. Claude Code reads
 each gets a row of its own — see [Claude Code's config
 directories](#claude-codes-config-directories).
 
-## The eight clients
+## The nine clients
 
 | Client          | Config                                                            | Root key      | Format | Transport  |
 | --------------- | ----------------------------------------------------------------- | ------------- | ------ | ---------- |
@@ -23,6 +23,7 @@ directories](#claude-codes-config-directories).
 | Windsurf        | `~/.codeium/windsurf/mcp_config.json`                             | `mcpServers`  | JSON   | **bridge** |
 | ChatGPT & Codex | `~/.codex/config.toml`                                            | `mcp_servers` | TOML   | HTTP       |
 | Antigravity CLI | `~/.gemini/config/mcp_config.json`                                | `mcpServers`  | JSON   | HTTP       |
+| Grok Build      | `~/.grok/config.toml`                                             | `mcp_servers` | TOML   | HTTP       |
 
 Three disagreements shape the whole design, and none is Bastion's to fix.
 Clients disagree about **where servers live** in the file — `mcpServers` here,
@@ -48,7 +49,7 @@ it through `JSONSerialization` would silently delete every comment in a file the
 user hand-wrote. mcp.json is strict JSON and is where VS Code keeps MCP servers
 anyway. Codex has no equivalent escape — its servers live in the same file as
 everything else it is configured with — which is what [the one TOML
-client](#the-one-toml-client) is about.
+clients](#the-toml-clients) is about.
 
 The last two arrived from Cupertino, which had them first and which this list is
 otherwise kept in step with. Both get the bridge, and neither for Claude
@@ -86,6 +87,16 @@ a rewire then leaves alone. Two things it does that the other rows do not:
 Skills are a separate question. agy reads a repository's `.agents/skills`,
 which Bastion already links, and a global `~/.gemini/config/skills`, which it
 does not.
+
+Grok Build (`grok`) takes Codex's `[mcp_servers.<name>]` tables, with one
+difference that matters: request headers go under `headers`. grok 1.0.92 reports
+Codex's `http_headers` as an unrecognized field and drops it, so an entry
+written the Codex way reaches Bastion with no token. Grok also reads the global
+`mcpServers` of `~/.claude.json`, which is how it reached Bastion before it had
+a row; an entry in its own file outranks that one, so wiring it stops Grok
+depending on one Claude account's config. It does not read that file's
+per-folder blocks, so workspace profiles reach it only through
+[its own project file](#codex-grok-build-and-antigravity-a-file-in-the-folder).
 
 ## Claude Code's config directories
 
@@ -474,11 +485,12 @@ Claude Desktop shows no Bastion tools against a green pane, this is the first
 thing to check, and `claude_desktop_config.json.bastion-backup` is the recovery
 path.
 
-## The one TOML client
+## The TOML clients
 
-Four of the five configs are JSON and are serialised from a dictionary, which is
+Most of the configs are JSON and are serialised from a dictionary, which is
 safe because the files hold nothing but data. `~/.codex/config.toml` is not like
-that. On the machine this was written against it carries twenty-seven
+that, and Grok Build's `~/.grok/config.toml` goes through the same splice for
+the same reason. On the machine this was written against it carries twenty-seven
 `[projects."…"]` tables, a `[features]` block, a `[shell_environment_policy.set]`
 table and a multi-line string full of markdown — hand-written structure and
 prose, with the MCP servers a small part of it.
@@ -576,31 +588,14 @@ consequences, none of them fatal:
   _Configure_ re-renders the whole block from the entry Bastion builds, and
   `enabled` is not in it.
 
-### Per-project `.codex/config.toml` is deferred
+### Per-project `.codex/config.toml`
 
-Codex also reads a `.codex/config.toml` inside a repository, closest to the
-working directory, above the global file. Bastion does not touch it, for three
-reasons of increasing weight:
-
-1. The project-scope code is Claude Code's shape — `projects[folder].mcpServers`
-   inside the one file Bastion already opens. Codex's `[projects."…"]` tables
-   carry `trust_level`, **not servers**; all twenty-seven in the real file do.
-   Reading them as an MCP project scope would be a straightforward lie, so the
-   pane renders no projects card for Codex rather than an empty one.
-2. Codex's project scope is a directory-tree lookup, not an index. Listing it
-   would mean crawling the filesystem for `.codex/config.toml` files, and there
-   is no UI here that names a folder.
-3. The decisive one: **`.codex/config.toml` lives inside a repository, and
-   Bastion writes a bearer token.** The whole defence of writing somebody else's
-   config is that what leaks is a revocable loopback token rather than a
-   brokerage refresh token. That holds for a file in `$HOME`. It does not hold
-   for a file one `git add -A` from a public commit.
-
-The only defensible version of this is `bearer_token_env_var = "BASTION_TOKEN"`,
-which puts a _name_ rather than a secret in the committed file. It needs the user
-to export the variable themselves, so it is a real feature with real onboarding
-rather than a scope tweak — and that, not convenience, is the condition under
-which this becomes worth doing.
+Codex also reads a `.codex/config.toml` inside a repository, and Bastion writes
+one there for workspace profiles, with no token in it. See
+[Workspaces](#codex-grok-build-and-antigravity-a-file-in-the-folder). Codex's
+`[projects."…"]` tables in the global file carry `trust_level`, **not
+servers**, so the client pane still renders no "Project servers" card for Codex:
+reading them as an MCP project scope would be a lie.
 
 ## What goes in the file, and what never does
 
@@ -692,10 +687,77 @@ another, since the scan never descends into a repository. Which key Claude Code
 uses for a nested repository was not measured; the innermost root is the
 assumption.
 
-Only Claude Code has project blocks Bastion writes. The other clients keep
-per-project servers in files inside each repository, which would put a gateway
-token in a file that is routinely committed. Those clients simply do not get
-scoped profiles.
+### Codex, Grok Build and Antigravity: a file in the folder
+
+Only Claude Code keeps project scope in its own config. Three other clients read
+a file inside the folder, each walking up from the working directory, and
+Bastion writes that file for every folder a workspace resolves to. Measured on
+2026-11-28 against Codex 0.172, Grok Build 1.0.92 and agy 1.5.19, from a
+session started two folders below the repository root:
+
+| Client          | File Bastion writes                                     | Reaches Bastion through             | Read when                                                                                  |
+| --------------- | ------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------ |
+| ChatGPT & Codex | `.codex/config.toml`                                    | bastion-bridge with `--token-file=` | the folder is trusted (`[projects."…"] trust_level = "trusted"` in `~/.codex/config.toml`) |
+| Grok Build      | `.grok/config.toml`                                     | HTTP, with `bearer_token_file`      | the folder is trusted (`~/.grok/trusted_folders.toml`)                                     |
+| Antigravity CLI | `.agents/plugins/bastion/{plugin.json,mcp_config.json}` | bastion-bridge with `--token-file=` | always: a workspace plugin needs no enable step and no trust                               |
+
+**No token goes into the folder.** That was the objection that kept these
+clients out of workspaces: a file in a repository is one `git add -A` from a
+public commit. The entries name a file instead,
+`~/Library/Application Support/io.mgcrea.bastion/client-tokens/<client>` (0600,
+in a 0700 folder), holding the same token the client's own config already
+carries. Grok reads it on every request through `bearer_token_file`. Codex and
+agy have no such key for an HTTP server, only an environment variable that
+nothing would set for them, so their entries spawn bastion-bridge, which reads
+the file at launch. A config somebody edits to carry `BASTION_TOKEN` in `env`
+still works: the environment wins.
+
+**The files stay out of git** through a second block in the repository's
+`.git/info/exclude`, `# >>> bastion mcp`, beside the skills block and with
+markers of its own. It lists only the files Bastion holds in that repository,
+across every client, so Codex's unwire does not take Grok's line out.
+
+**A file Bastion did not write is never edited.** Ownership is the ledger
+below, not the shape of the entries: these entries carry no token, so a
+teammate can commit one, and a change to a tracked file shows in `git status`
+whatever the exclude says. A folder whose `.codex/config.toml`,
+`.grok/config.toml` or `.agents/plugins/bastion` was there before Bastion wrote
+it is left alone, logged and named in the client pane. Inside a file of
+Bastion's, a key somebody else's entry already holds is skipped, and the user's
+own keys on Bastion's entries (`enabled = false`, `disabled: true`, a timeout)
+survive a rewrite, as they do in the global files.
+
+**The home folder is never a project folder.** A workspace given `~`, or a
+repository whose `.codex` links to `~/.codex`, would make the client's own
+global config a project file and strip every global entry from it; agy reads
+`~/.agents` as its global customization folder. Bastion refuses a folder that
+is the home folder, or whose project file resolves to the client's global
+config.
+
+**Worktrees get their own copy.** Claude Code applies a repository's project
+block in every worktree. An untracked file is not in a worktree's checkout, and
+each of these clients stops walking up at the worktree's root, so every
+worktree listed under `.git/worktrees/*/gitdir` is written too. A worktree made
+after the last rewire waits for the next one.
+
+**A ledger, unlike Claude Code's blocks.** Those all live in one file, where
+`isOurs` finds every one of them. Project files can be in any folder, so
+`project-files.json` in Application Support records the folders each client's
+last write left holding an entry, and a folder taken out of a workspace is found
+there and emptied. A file that ends up holding nothing else is deleted, and the
+folders Bastion created for it are removed with `rmdir`, which refuses a folder
+with anything left in it. A folder that is missing (an unmounted volume) or
+whose file no longer parses stays in the ledger, and a ledger that will not
+decode stops project files from being written at all rather than treating
+every file Bastion wrote as somebody else's.
+
+Trust is reported, never granted. The client pane reads Codex's and Grok's
+trusted folders and says so beside a folder neither it nor any folder above it
+is in. agy namespaces a plugin's servers, so `prod-shopify` is
+`bastion_prod-shopify` there.
+
+Every other client keeps per-project servers in files Bastion has not
+measured, and does not get scoped profiles.
 
 This is about what a session **sees**, not what it may reach. Every token a
 client holds sits in the same file, which the agent can read, and any token
@@ -996,6 +1058,7 @@ appears to succeed and changes nothing.
 |                                |                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `make wiring-check`            | The merge, the audit, per-entry state, the foreign listings and single-key removal, against fixtures shaped like the real files. No app, no I/O beyond a temp directory.                                                                                                                                                                                             |
+| `make wiring-check` (projects) | The project files for Codex, Grok and agy: no token in any entry, a repository's own file refused, the user's keys kept, a file emptied of Bastion's entries deleted with the folders it created, worktrees found, every exclude line filed in the repository's shared file, and the trusted folders read. On disk, in a temp directory.                             |
 | `make wiring-check-real`       | The same properties against **your actual** Claude Code, Claude Desktop, VS Code and Codex configs, dispatching on the file extension the way `ClientWiring` dispatches on a client's format. Read-only: parsed, merged and pruned in memory, then compared. Fixtures only cover the shapes somebody thought of; this covers the ones nobody would have invented.    |
 | `make wiring-check` (settings) | The `settings.json` splice (every other byte unchanged, on then off is the original, CRLF kept, comments and duplicate keys refused, symlinks written through, a moved file refused) and Only Bastion's allowlist, state table and key ownership. `wiring-check-real` runs the splice over your real `settings.json` files, read-only.                               |
 | `make facade`                  | Load-on-demand end to end against a running Debug build: the listing actually shrinks, search finds a tool and describe returns its schema, a dispatched call is recorded under the **real** tool name, and a write tool is neither indexed nor reachable for a profile with writes off. Scratch profiles of Bastion's own server, so no credentials and no network. |

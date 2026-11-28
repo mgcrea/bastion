@@ -76,6 +76,7 @@ func die(_ message: String, code: Int32 = 1) -> Never {
 var profile: String?
 var server: String?
 var requestedPort = 8720
+var tokenFile: String?
 
 for argument in CommandLine.arguments.dropFirst() {
   if argument.hasPrefix("--profile=") {
@@ -84,6 +85,8 @@ for argument in CommandLine.arguments.dropFirst() {
     server = String(argument.dropFirst("--server=".count))
   } else if argument.hasPrefix("--port=") {
     requestedPort = Int(argument.dropFirst("--port=".count)) ?? requestedPort
+  } else if argument.hasPrefix("--token-file=") {
+    tokenFile = String(argument.dropFirst("--token-file=".count))
   }
 }
 
@@ -94,7 +97,9 @@ for argument in CommandLine.arguments.dropFirst() {
 let port = requestedPort
 
 guard let profile, let server else {
-  die("usage: bastion-bridge --profile=<name> --server=<id> [--port=8720]", code: 2)
+  die(
+    "usage: bastion-bridge --profile=<name> --server=<id> [--port=8720] [--token-file=<path>]",
+    code: 2)
 }
 
 // Deliberately NOT validated against a list of server ids here.
@@ -110,14 +115,40 @@ guard let profile, let server else {
 // to travel in a config file; the credential it stands in for never leaves the
 // Keychain. That split is the whole point — a config that leaks costs a
 // revocable loopback token instead of a brokerage refresh token.
-guard let token = ProcessInfo.processInfo.environment["BASTION_TOKEN"], !token.isEmpty else {
-  die(
-    """
-    BASTION_TOKEN is not set.
-    Bastion mints one token per client; put it in this server's `env` block in \
-    your MCP client configuration.
-    """, code: 2)
+//
+// `--token-file=` is for a config that must not carry even that: the files
+// Bastion writes inside a repository for workspace profiles, one `git add -A`
+// from a public commit. They name a file in Bastion's Application Support
+// folder instead, read here at every launch. The environment wins when both
+// are given, so an entry somebody edited by hand keeps working.
+func readToken(from tokenFile: String?) -> String {
+  if let token = ProcessInfo.processInfo.environment["BASTION_TOKEN"], !token.isEmpty {
+    return token
+  }
+  guard let tokenFile else {
+    die(
+      """
+      BASTION_TOKEN is not set.
+      Bastion mints one token per client; put it in this server's `env` block in \
+      your MCP client configuration, or name a file holding it with --token-file=.
+      """, code: 2)
+  }
+  let text: String
+  do {
+    text = try String(contentsOfFile: tokenFile, encoding: .utf8)
+  } catch {
+    die(
+      "could not read the token file \(tokenFile). Configure this client again in Bastion "
+        + "to write it. (\(error.localizedDescription))", code: 2)
+  }
+  let token = text.trimmingCharacters(in: .whitespacesAndNewlines)
+  guard !token.isEmpty else {
+    die("the token file \(tokenFile) is empty. Configure this client again in Bastion.", code: 2)
+  }
+  return token
 }
+
+let token = readToken(from: tokenFile)
 
 // The gateway resolves both names against its closed table, so nothing here
 // validates them — but a name with a space or a control character in it does
