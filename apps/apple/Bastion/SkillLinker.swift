@@ -80,28 +80,12 @@ nonisolated enum SkillLinker {
     try FileManager.default.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
   }
 
-  /// Rewrites Bastion's block in a repository's `info/exclude`. nil when there
-  /// was nothing to do or the write succeeded.
+  /// Rewrites Bastion's skills block in a repository's `info/exclude`. nil
+  /// when there was nothing to do or the write succeeded.
   static func writeExclude(key: String, entries: [String], fs: SkillFileSystem) -> Failure? {
-    guard let path = SkillExclude.path(forKey: key, fs: fs) else { return nil }
-    // Present but unreadable, or not UTF-8: rewriting it from "" would
-    // replace every line the user has there with Bastion's block alone.
-    if fs.entryExists(path) && fs.contents(path) == nil {
-      return Failure(
-        target: key, name: ".git/info/exclude",
-        message: "\(path) could not be read as UTF-8 text, so Bastion left it unchanged")
-    }
-    let existing = fs.contents(path) ?? ""
-    let next = SkillExclude.updated(existing, entries: entries)
-    guard next != existing else { return nil }
+    guard let path = GitExclude.path(forKey: key, fs: fs) else { return nil }
     do {
-      try FileManager.default.createDirectory(
-        atPath: (path as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
-      // Through a symlink, to the file it names: an atomic write replaces
-      // whatever is at the path, and an exclude file kept in dotfiles and
-      // linked in was cut off from the copy the user maintains.
-      let target = (path as NSString).resolvingSymlinksInPath
-      try next.write(toFile: target, atomically: true, encoding: .utf8)
+      try GitExclude.write(at: path, entries: entries, block: .skills, fs: fs)
       return nil
     } catch {
       return Failure(target: key, name: ".git/info/exclude", message: error.localizedDescription)

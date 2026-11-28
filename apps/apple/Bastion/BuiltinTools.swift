@@ -201,9 +201,11 @@ enum BuiltinTools {
 
     Declaration(
       "list_workspaces", title: "List workspaces",
-      "Every workspace: the folders it was given, the Claude Code project folders those resolve "
-        + "to right now, and the profiles scoped to it. A profile in any workspace is written "
-        + "only into those folders and is left out of every client's global list."),
+      "Every workspace: the folders it was given, the project folders those resolve to right "
+        + "now, and the profiles scoped to it. A profile in any workspace is left out of every "
+        + "client's global list and written only for those folders: into Claude Code's project "
+        + "blocks, and into the .codex/config.toml, .grok/config.toml and "
+        + ".agents/plugins/bastion folder Codex, Grok Build and Antigravity read there."),
 
     Declaration(
       "list_skills", title: "List skills",

@@ -79,6 +79,9 @@ enum ClientWiring {
     /// A note about this client worth showing next to it.
     let caveat: String?
     let format: Format
+    /// Where a TOML client takes request headers: Codex reads `http_headers`,
+    /// Grok Build reads `headers` and drops `http_headers` as unrecognized.
+    let tomlHeadersKey: String
     /// What LaunchServices is asked for this client's real icon, and the first
     /// evidence `isInstalled` takes.
     ///
@@ -101,18 +104,24 @@ enum ClientWiring {
     /// gateway's thread, where no `Client` exists to ask.
     var family: String { ClientIdentity.family(of: id) }
 
-    /// Whether Bastion writes this client's per-folder project blocks. Claude
-    /// Code's alone: the other clients keep project scope in files inside each
-    /// repository, which v1 does not write — they would carry a token into a
-    /// file that is routinely committed.
-    var supportsProjectScope: Bool { family == "claude-code" && format == .json }
+    /// Whether Bastion writes this client's per-folder project blocks inside
+    /// its own config file. Claude Code's alone.
+    var writesProjectBlocks: Bool { family == "claude-code" && format == .json }
+
+    /// The file this client reads inside a folder, for the clients that keep
+    /// project scope there rather than in a block of their own config: Codex,
+    /// Grok Build and agy. See `ProjectFiles`.
+    var projectFiles: ProjectFiles.Layout? { ProjectFiles.Layout.forFamily(family) }
+
+    /// Whether workspace profiles reach this client at all.
+    var hasProjectScope: Bool { writesProjectBlocks || projectFiles != nil }
 
     /// Spelled out rather than memberwise, so that adding a format did not put
     /// a line on every client that does not have one.
     init(
       id: String, displayName: String, configURL: URL, rootKey: String,
       transport: Transport, caveat: String?, format: Format = .json,
-      bundleID: String? = nil, symbol: String
+      tomlHeadersKey: String = "http_headers", bundleID: String? = nil, symbol: String
     ) {
       self.id = id
       self.displayName = displayName
@@ -121,6 +130,7 @@ enum ClientWiring {
       self.transport = transport
       self.caveat = caveat
       self.format = format
+      self.tomlHeadersKey = tomlHeadersKey
       self.bundleID = bundleID
       self.symbol = symbol
     }
@@ -133,8 +143,8 @@ enum ClientWiring {
         id: wiring.id, displayName: displayName ?? wiring.displayName,
         configURL: wiring.configURL, rootKey: wiring.rootKey,
         transport: wiring.acceptsHTTP ? .http : .bridge, caveat: caveat,
-        format: wiring.format == .toml ? .toml : .json, bundleID: wiring.bundleID,
-        symbol: wiring.symbol)
+        format: wiring.format == .toml ? .toml : .json, tomlHeadersKey: wiring.tomlHeadersKey,
+        bundleID: wiring.bundleID, symbol: wiring.symbol)
     }
 
     /// Whether the client appears to be installed at all.
@@ -258,6 +268,11 @@ enum ClientWiring {
       // and `tools/list` from both. So it gets `.http`, and its own `agy mcp disable` keeps
       // the entry's keys as written.
       Client(.antigravity(home: home), caveat: nil),
+      // `headers`, not Codex's `http_headers`, which grok 1.0.92 drops as unrecognized. Grok
+      // also reads `~/.claude.json`; an entry here outranks the one it would find there.
+      Client(
+        .grok(home: home),
+        caveat: "also reads Claude Code's ~/.claude.json; an entry here takes precedence"),
     ]
   }
 
@@ -347,9 +362,19 @@ enum ClientWiring {
   /// subset a caller of `wire` passed: the reconcile that consumes this removes
   /// what is not in it, so a partial answer would unwire the rest.
   static func projectEntries(for client: Client) -> [String: [Profile: String]] {
-    guard client.supportsProjectScope else { return [:] }
-    let assigned = WorkspaceStore.shared.projectAssignments(
+    guard client.hasProjectScope else { return [:] }
+    var assigned = WorkspaceStore.shared.projectAssignments(
       for: ProfileStore.shared.onEnabledServers)
+    // A file in a folder is not shared with the repository's worktrees the way
+    // Claude Code's project block is, so each worktree gets its own.
+    if client.projectFiles != nil {
+      let fs = LocalWorkspaceFileSystem()
+      for (key, profiles) in assigned {
+        for worktree in ProjectFiles.worktrees(of: key, fs: fs) where assigned[worktree] == nil {
+          assigned[worktree] = profiles
+        }
+      }
+    }
     let keys = keys(for: Array(Set(assigned.values.flatMap { $0 })))
     return assigned.mapValues { profiles in
       Dictionary(
@@ -407,7 +432,8 @@ enum ClientWiring {
   /// what leaks if this file leaks is a revocable loopback token, not a
   /// brokerage refresh token.
   static func entry(
-    for profile: Profile, transport: Transport, token: String, format: Format = .json
+    for profile: Profile, transport: Transport, token: String, format: Format = .json,
+    headersKey: String = "http_headers"
   ) -> [String: Any] {
     switch (reach(for: profile, transport: transport), format) {
     case (.http(let url), .json):
@@ -417,7 +443,7 @@ enum ClientWiring {
     // possible at all -- its `bearer_token_env_var` names an environment
     // variable, and Bastion has no way to put one in Codex's environment.
     case (.http(let url), .toml):
-      return ["url": url, "http_headers": ["Authorization": "Bearer \(token)"]]
+      return ["url": url, headersKey: ["Authorization": "Bearer \(token)"]]
     // Unused today, and right anyway: Codex spells a stdio server with the same
     // three keys the JSON clients do.
     case (.bridge(let command, let args), _):
@@ -594,9 +620,13 @@ enum ClientWiring {
     // workspaces. Refused, for the click and the unattended rewire alike, with
     // the sentence that says which file and where its copy is.
     if let problem = unreadableStore { throw problem }
-    return try retryingIfChanged(client.configURL) {
+    let backup = try retryingIfChanged(client.configURL) {
       try wireOnce(client, profiles: profiles, retiring: retiring, force: force)
     }
+    // After the config, and outside its retry: these are other files, and a
+    // folder that refuses is reported rather than failing the wire.
+    if client.projectFiles != nil { writeProjectFiles(client) }
+    return backup
   }
 
   /// The first of the stores wiring reads from that could not be read.
@@ -654,7 +684,7 @@ enum ClientWiring {
       guard taken.isEmpty else {
         throw WireError.collision(client: client.displayName, keys: taken)
       }
-      if client.supportsProjectScope {
+      if client.writesProjectBlocks {
         let projectTaken = ClientWiringMerge.projectCollisions(
           in: root, keys: planned.mapValues { Array($0.values) })
         guard projectTaken.isEmpty else {
@@ -668,13 +698,14 @@ enum ClientWiring {
     for profile in profiles {
       guard let key = keys[profile] else { continue }
       entries[key] = entry(
-        for: profile, transport: client.transport, token: token, format: client.format)
+        for: profile, transport: client.transport, token: token, format: client.format,
+        headersKey: client.tomlHeadersKey)
     }
 
     var merged = ClientWiringMerge.merged(
       into: root, rootKey: client.rootKey, entries: entries, retiring: retiring)
     var projectCount = 0
-    if client.supportsProjectScope {
+    if client.writesProjectBlocks {
       let desired = planned.mapValues { byProfile in
         Dictionary(
           byProfile.map { profile, key in
@@ -850,11 +881,14 @@ enum ClientWiring {
   /// A client Bastion has never been configured into stays untouched. Wiring is
   /// somebody's decision, and this is not a way to make it for them.
   static func isWired(_ client: Client) -> Bool {
+    // Before the config is read: a client whose own file has gone missing or
+    // will not parse still has folders of Bastion's to keep current.
+    if client.projectFiles != nil, !ProjectFileLedger.folders(client.id).isEmpty { return true }
     guard hasConfig(client), let config = try? read(client) else { return false }
     if config.servers.values.contains(where: { ClientWiringMerge.isOurs($0) }) { return true }
     // A config whose every profile is scoped holds nothing of ours globally,
     // and still has to be kept current.
-    return client.supportsProjectScope
+    return client.writesProjectBlocks
       && config.root.map(ClientWiringMerge.hasOurProjectEntries) == true
   }
 
@@ -876,7 +910,9 @@ enum ClientWiring {
             + "edited by hand since Bastion wrote it")
       }
     }
-    return try retryingIfChanged(client.configURL) { try unwireOnce(client) }
+    let backup = try retryingIfChanged(client.configURL) { try unwireOnce(client) }
+    if client.projectFiles != nil { clearProjectFiles(client) }
+    return backup
   }
 
   private static func unwireOnce(_ client: Client) throws -> URL? {
@@ -893,7 +929,7 @@ enum ClientWiring {
     case .json:
       let root = try WiringFile.readJSON(client.configURL)
       var stripped = ClientWiringMerge.unmerged(from: root, rootKey: client.rootKey)
-      if client.supportsProjectScope {
+      if client.writesProjectBlocks {
         stripped = ClientWiringMerge.reconciledProjects(stripped, desired: [:])
       }
       backup = try ClientWiringMerge.write(

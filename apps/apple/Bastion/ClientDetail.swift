@@ -89,7 +89,7 @@ struct ClientDetail: View {
     var hasOurEntries: Bool
     /// Each project folder Bastion writes for this client, and the state of
     /// each entry there. Empty for clients without project scope.
-    var scoped: [(folder: String, rows: [(key: String, state: ClientWiringMerge.EntryState)])] = []
+    var scoped: [ClientWiring.ProjectFolderState] = []
   }
 
   /// Rebuilt on every redraw rather than cached. The file belongs to another
@@ -201,16 +201,16 @@ struct ClientDetail: View {
       // Including entries for a profile that no longer exists, which is exactly
       // the case worth being able to clean up.
       hasOurEntries: servers.values.contains { ClientWiringMerge.isOurs($0) }
-        || (client.supportsProjectScope
-          && config.root.map(ClientWiringMerge.hasOurProjectEntries) == true),
-      scoped: scopedFolders(config.root ?? [:]))
+        || (client.writesProjectBlocks
+          && config.root.map(ClientWiringMerge.hasOurProjectEntries) == true)
+        || !ProjectFileLedger.folders(client.id).isEmpty,
+      scoped: client.projectFiles != nil
+        ? ClientWiring.projectFolderStates(client) : scopedFolders(config.root ?? [:]))
   }
 
   /// What `ClientWiring.projectEntries` would write, against what each project
   /// block holds now.
-  private func scopedFolders(
-    _ root: [String: Any]
-  ) -> [(folder: String, rows: [(key: String, state: ClientWiringMerge.EntryState)])] {
+  private func scopedFolders(_ root: [String: Any]) -> [ClientWiring.ProjectFolderState] {
     let plan = ClientWiring.projectEntries(for: client)
     return plan.keys.sorted().map { folder in
       let servers = ClientWiringMerge.projectScopeServers(in: root, folder: folder) ?? [:]
@@ -222,7 +222,7 @@ struct ClientDetail: View {
             reach: ClientWiring.reach(for: profile, transport: client.transport))
         )
       }
-      return (folder, rows)
+      return ClientWiring.ProjectFolderState(folder: folder, rows: rows, note: nil)
     }
   }
 
@@ -929,12 +929,9 @@ struct ClientDetail: View {
     let total = snapshot.scoped.reduce(0) { $0 + $1.rows.count }
     return Card(title: "Workspaces (\(written) of \(total) written)") {
       VStack(alignment: .leading, spacing: 10) {
-        Text(
-          "Profiles in a workspace are written only into these folders, and apply in every "
-            + "subfolder and worktree of a repository. They are left out of the list above."
-        )
-        .font(.caption).foregroundStyle(.secondary)
-        .fixedSize(horizontal: false, vertical: true)
+        Text(workspacesCaption)
+          .font(.caption).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
         ScrollView {
           VStack(alignment: .leading, spacing: 12) {
             ForEach(snapshot.scoped, id: \.folder) { group in
@@ -943,6 +940,11 @@ struct ClientDetail: View {
                   .font(.caption).bold().foregroundStyle(.secondary)
                   .lineLimit(1).truncationMode(.head)
                   .textSelection(.enabled)
+                if let note = group.note {
+                  Text(note)
+                    .font(.caption2).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
                 ForEach(group.rows, id: \.key) { row in
                   HStack {
                     Text(row.key).font(.callout.monospaced())
@@ -963,6 +965,23 @@ struct ClientDetail: View {
             .controlSize(.small)
         }
       }
+    }
+  }
+
+  private var workspacesCaption: String {
+    switch client.projectFiles {
+    case nil:
+      return "Profiles in a workspace are written only into these folders, and apply in every "
+        + "subfolder and worktree of a repository. They are left out of the list above."
+    case let layout?:
+      let token =
+        layout == .grok
+        ? "names the token file in Bastion's folder"
+        : "starts bastion-bridge, which reads the token from Bastion's folder"
+      return "Profiles in a workspace are written into \(layout.relativePath) in each of these "
+        + "folders and its worktrees, and apply in every subfolder. Each entry \(token), so "
+        + "no token is written into the folder, and the repository's .git/info/exclude keeps "
+        + "the file out of git. They are left out of the list above."
     }
   }
 

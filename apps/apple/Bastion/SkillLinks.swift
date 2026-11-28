@@ -518,7 +518,7 @@ nonisolated enum SkillLinks {
     return out
   }
 
-  /// The lines `SkillExclude` keeps in a repository's `info/exclude`:
+  /// The lines `GitExcludeBlock.skills` holds in a repository's `info/exclude`:
   /// Bastion's links, anchored at the repository root, under EVERY folder of
   /// `key` their target covers. Targets merge by resolved folder, so the
   /// ledger is keyed by one id while git may see the links through another:
@@ -613,64 +613,5 @@ nonisolated enum SkillLinks {
         SkillTarget(id: row.id, aliases: [], label: row.label, path: row.path, projectKey: row.key))
     }
     return out
-  }
-}
-
-/// Bastion's block in a repository's `.git/info/exclude`.
-///
-/// `info/exclude` rather than `.gitignore`: it is local to the clone and never
-/// committed, and it is shared by every worktree of the repository. Without it
-/// `git add .` commits a symlink to `/Users/<me>/…`. Only the block is
-/// Bastion's; every other line comes back byte for byte.
-nonisolated enum SkillExclude {
-  static let begin = "# >>> bastion skills: managed by Bastion, edits here are overwritten"
-  static let end = "# <<< bastion skills"
-
-  /// A block runs from a `begin` to the first `end` before the next `begin`.
-  /// A `begin` with no such `end` (a hand edit, a truncated write) loses only
-  /// its own line: taking everything up to some later `end`, or to the end
-  /// of the file, would take the user's lines with it.
-  static func updated(_ existing: String, entries: [String]) -> String {
-    var lines = existing.components(separatedBy: "\n")
-    while let start = lines.firstIndex(of: begin) {
-      let limit = lines[(start + 1)...].firstIndex(of: begin) ?? lines.endIndex
-      if let stop = lines[(start + 1)..<limit].firstIndex(of: end) {
-        lines.removeSubrange(start...stop)
-      } else {
-        lines.remove(at: start)
-      }
-    }
-    var text = lines.joined(separator: "\n")
-    guard !entries.isEmpty else { return text }
-    if !text.isEmpty && !text.hasSuffix("\n") { text += "\n" }
-    return text + ([begin] + entries + [end]).joined(separator: "\n") + "\n"
-  }
-
-  static func path(forKey key: String, fs: SkillFileSystem) -> String? {
-    let git = (key as NSString).appendingPathComponent(".git")
-    if fs.isDirectory(git) { return (git as NSString).appendingPathComponent("info/exclude") }
-    // A `.git` FILE: a submodule, a `--separate-git-dir` repository, or a
-    // worktree of a bare one. Its `gitdir:` names the real git directory, and
-    // a `commondir` inside that says where the shared files — info/exclude
-    // among them — actually live. Answering nil here used to leave links in
-    // these repositories with no exclude at all, one `git add .` from being
-    // committed as symlinks into somebody's home folder.
-    guard fs.isFile(git), let text = fs.contents(git),
-      let line = text.split(separator: "\n").first(where: { $0.hasPrefix("gitdir:") })
-    else { return nil }
-    let named = line.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespaces)
-    let gitdir = absolute(named, from: key)
-    guard fs.isDirectory(gitdir) else { return nil }
-    let commondir = (gitdir as NSString).appendingPathComponent("commondir")
-    let shared =
-      fs.contents(commondir).map {
-        absolute($0.trimmingCharacters(in: .whitespacesAndNewlines), from: gitdir)
-      } ?? gitdir
-    return (shared as NSString).appendingPathComponent("info/exclude")
-  }
-
-  private static func absolute(_ path: String, from base: String) -> String {
-    let joined = path.hasPrefix("/") ? path : (base as NSString).appendingPathComponent(path)
-    return (joined as NSString).standardizingPath
   }
 }

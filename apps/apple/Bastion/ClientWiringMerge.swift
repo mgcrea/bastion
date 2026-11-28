@@ -274,7 +274,7 @@ enum ClientWiringMerge {
   /// set. Anything else at this key — somebody's own server — is replaced
   /// whole, as before; `wire` has already refused that unless the user forced
   /// it. `merged` and `reconciledProjects` both write through here.
-  private static func overlaid(_ entry: [String: Any], on existing: Any?) -> [String: Any] {
+  static func overlaid(_ entry: [String: Any], on existing: Any?) -> [String: Any] {
     guard let existing = existing as? [String: Any], isOurs(existing) else { return entry }
     // The keys of the three shapes `entry` builds, swift-mcp-kit's list: dropped before the
     // new entry is laid over the old, so switching transport leaves no key of the old shape.

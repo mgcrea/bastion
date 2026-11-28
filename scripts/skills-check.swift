@@ -1227,44 +1227,52 @@ struct SkillsCheck {
   static func excludeBlock() {
     print("info/exclude")
     let user = "# git ls-files --others --exclude-from=.git/info/exclude\n*.local\n"
-    let added = SkillExclude.updated(user, entries: ["/.claude/skills/a", "/.agents/skills/a"])
+    let added = GitExcludeBlock.skills.updated(
+      user, entries: ["/.claude/skills/a", "/.agents/skills/a"])
     check("the user's lines come first, byte for byte", added.hasPrefix(user))
     check(
       "the block holds exactly the entries",
-      added == user + SkillExclude.begin + "\n/.claude/skills/a\n/.agents/skills/a\n"
-        + SkillExclude.end + "\n")
+      added == user + GitExcludeBlock.skills.begin + "\n/.claude/skills/a\n/.agents/skills/a\n"
+        + GitExcludeBlock.skills.end + "\n")
     check(
       "updating is idempotent",
-      SkillExclude.updated(added, entries: ["/.claude/skills/a", "/.agents/skills/a"]) == added)
+      GitExcludeBlock.skills.updated(added, entries: ["/.claude/skills/a", "/.agents/skills/a"])
+        == added)
 
-    let replaced = SkillExclude.updated(added + "after\n", entries: ["/.claude/skills/b"])
+    let replaced = GitExcludeBlock.skills.updated(added + "after\n", entries: ["/.claude/skills/b"])
     check(
       "a changed set replaces the block and keeps lines after it",
       replaced.contains("/.claude/skills/b\n") && !replaced.contains("/skills/a\n")
         && replaced.contains("after\n"))
 
-    check("no entries removes the block", SkillExclude.updated(added, entries: []) == user)
     check(
-      "no entries and no block changes nothing", SkillExclude.updated(user, entries: []) == user)
+      "no entries removes the block", GitExcludeBlock.skills.updated(added, entries: []) == user)
+    check(
+      "no entries and no block changes nothing",
+      GitExcludeBlock.skills.updated(user, entries: []) == user)
     check(
       "a file without a final newline gets one before the block",
-      SkillExclude.updated("*.local", entries: ["/x"]).hasPrefix("*.local\n" + SkillExclude.begin))
+      GitExcludeBlock.skills.updated("*.local", entries: ["/x"]).hasPrefix(
+        "*.local\n" + GitExcludeBlock.skills.begin))
     check(
       "an empty file gets only the block",
-      SkillExclude.updated("", entries: ["/x"]) == SkillExclude.begin + "\n/x\n" + SkillExclude.end
+      GitExcludeBlock.skills.updated("", entries: ["/x"]) == GitExcludeBlock.skills.begin + "\n/x\n"
+        + GitExcludeBlock.skills.end
         + "\n")
 
-    let orphan = "*.local\n" + SkillExclude.begin + "\nmine\n"
-    let once = SkillExclude.updated(orphan, entries: ["/x"])
-    let twice = SkillExclude.updated(once, entries: ["/y"])
+    let orphan = "*.local\n" + GitExcludeBlock.skills.begin + "\nmine\n"
+    let once = GitExcludeBlock.skills.updated(orphan, entries: ["/x"])
+    let twice = GitExcludeBlock.skills.updated(once, entries: ["/y"])
     check("a user line after an orphaned begin survives an update", once.contains("\nmine\n"))
     check(
       "and a second one, with exactly one block left",
-      twice.contains("\nmine\n") && twice.components(separatedBy: SkillExclude.begin).count == 2
-        && twice.components(separatedBy: SkillExclude.end).count == 2
+      twice.contains("\nmine\n")
+        && twice.components(separatedBy: GitExcludeBlock.skills.begin).count == 2
+        && twice.components(separatedBy: GitExcludeBlock.skills.end).count == 2
         && twice.contains("\n/y\n") && !twice.contains("\n/x\n"))
-    let orphanThenBlock = SkillExclude.updated(
-      SkillExclude.begin + "\nmine\n" + SkillExclude.begin + "\n/x\n" + SkillExclude.end + "\n",
+    let orphanThenBlock = GitExcludeBlock.skills.updated(
+      GitExcludeBlock.skills.begin + "\nmine\n" + GitExcludeBlock.skills.begin + "\n/x\n"
+        + GitExcludeBlock.skills.end + "\n",
       entries: [])
     check(
       "an end is matched only up to the next begin", orphanThenBlock == "mine\n")
@@ -1275,9 +1283,9 @@ struct SkillsCheck {
     fs.dir("/r/plain")
     check(
       "a repository's exclude file",
-      SkillExclude.path(forKey: "/r/app", fs: fs) == "/r/app/.git/info/exclude")
-    check("none for a .git file", SkillExclude.path(forKey: "/r/sub", fs: fs) == nil)
-    check("none outside git", SkillExclude.path(forKey: "/r/plain", fs: fs) == nil)
+      GitExclude.path(forKey: "/r/app", fs: fs) == "/r/app/.git/info/exclude")
+    check("none for a .git file", GitExclude.path(forKey: "/r/sub", fs: fs) == nil)
+    check("none outside git", GitExclude.path(forKey: "/r/plain", fs: fs) == nil)
   }
 
   static func workspaceDecodesWithoutSkills() {

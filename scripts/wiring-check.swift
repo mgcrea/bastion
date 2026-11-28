@@ -170,6 +170,11 @@ struct WiringCheck {
     workspaceAssignments()
     workspaceProfileRename()
     projectReconcile()
+    projectFilesTOMLPlan()
+    projectFilesPluginPlan()
+    projectFilesOnDisk()
+    projectFilesWorktreesAndExcludes()
+    projectFilesTrust()
 
     mainPaneRawValues()
     workspaceSidebarSections()
@@ -3557,5 +3562,323 @@ struct WiringCheck {
       let restored = try? ClientSettingsSplice.applying(off, to: written)
     else { return check("disable splices back out", false) }
     check("on then off is the original file", restored == data)
+  }
+
+  // MARK: - Project files: Codex, Grok, agy
+
+  static let tokenFile = "/Users/x/Library/Application Support/io.mgcrea.bastion/client-tokens/c"
+
+  static func grokEntry(_ id: String, profile: String = "prod") -> [String: Any] {
+    ["url": "http://127.0.0.1:\(port)/s/\(profile)/\(id)", "bearer_token_file": tokenFile]
+  }
+
+  static func bridgeEntry(_ id: String, profile: String = "prod") -> [String: Any] {
+    [
+      "command": bridge,
+      "args": ["--profile=\(profile)", "--server=\(id)", "--token-file=\(tokenFile)"],
+    ]
+  }
+
+  static func written(_ result: (plan: ProjectFiles.Plan, skipped: [String])) -> String? {
+    if case .write(let text) = result.plan { return text }
+    return nil
+  }
+
+  static func projectFilesTOMLPlan() {
+    print("\nProject files: a folder's config.toml")
+    let desired = ["prod-shopify": grokEntry("shopify")]
+    check(
+      "nothing wanted and no file is nothing to do",
+      ProjectFiles.planTOML(existing: nil, desired: [:], layout: .grok, owned: true).plan
+        == .unchanged)
+    guard
+      let fresh = written(
+        ProjectFiles.planTOML(existing: nil, desired: desired, layout: .grok, owned: true)),
+      let document = try? WiringTOML.scan(fresh)
+    else { return check("a new file is written", false) }
+    check(
+      "a new file holds the entry, and no token",
+      ClientWiringMerge.isOurs(document.servers["prod-shopify"])
+        && fresh.contains("bearer_token_file = \"\(tokenFile)\"")
+        && !fresh.contains("Bearer") && !fresh.contains("headers"))
+    check(
+      "writing it again changes nothing",
+      ProjectFiles.planTOML(existing: fresh, desired: desired, layout: .grok, owned: true).plan
+        == .unchanged)
+
+    let foreign = "model = \"o3\"\n\n[mcp_servers.mine]\ncommand = \"npx\"\n"
+    if case .refused = ProjectFiles.planTOML(
+      existing: foreign, desired: desired, layout: .codex, owned: false
+    )
+    .plan {
+      check("a file of the repository's own is refused", true)
+    } else {
+      check("a file of the repository's own is refused", false)
+    }
+    check(
+      "and left alone when nothing is wanted there",
+      ProjectFiles.planTOML(existing: foreign, desired: [:], layout: .codex, owned: false).plan
+        == .unchanged)
+    if case .refused = ProjectFiles.planTOML(
+      existing: fresh, desired: desired, layout: .grok, owned: false
+    ).plan {
+      check("a file not in the ledger is refused even with entries shaped like Bastion's", true)
+    } else {
+      check("a file not in the ledger is refused even with entries shaped like Bastion's", false)
+    }
+    check(
+      "and never emptied",
+      ProjectFiles.planTOML(existing: fresh, desired: [:], layout: .grok, owned: false).plan
+        == .unchanged)
+
+    let shared = foreign + "\n" + fresh
+    let emptied = written(
+      ProjectFiles.planTOML(existing: shared, desired: [:], layout: .codex, owned: true))
+    check(
+      "emptying a shared file keeps every other line",
+      emptied.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        == foreign.trimmingCharacters(in: .whitespacesAndNewlines))
+    check(
+      "emptying a file of Bastion's alone deletes it",
+      ProjectFiles.planTOML(existing: fresh, desired: [:], layout: .grok, owned: true).plan
+        == .delete)
+
+    let disabled = fresh + "enabled = false\n"
+    let rewritten = written(
+      ProjectFiles.planTOML(
+        existing: disabled, desired: ["prod-shopify": grokEntry("shopify", profile: "other")],
+        layout: .grok, owned: true))
+    check(
+      "a rewrite keeps the user's enabled = false",
+      rewritten.flatMap { try? WiringTOML.scan($0) }?.tables["prod-shopify"]?.isDisabled == true)
+
+    let taken = ProjectFiles.planTOML(
+      existing: shared,
+      desired: ["mine": grokEntry("keycloak"), "prod-shopify": grokEntry("shopify")],
+      layout: .codex, owned: true)
+    check("a key somebody else holds is skipped", taken.skipped == ["mine"])
+    check(
+      "and their entry is untouched",
+      written(taken).map { $0.contains("[mcp_servers.mine]\ncommand = \"npx\"") }
+        ?? (taken.plan == .unchanged))
+  }
+
+  static func projectFilesPluginPlan() {
+    print("\nProject files: agy's plugin")
+    let desired = ["prod-shopify": bridgeEntry("shopify")]
+    guard
+      let fresh = written(
+        ProjectFiles.planPlugin(existing: nil, manifest: nil, desired: desired, owned: true)),
+      let root = try? JSONSerialization.jsonObject(with: Data(fresh.utf8)) as? [String: Any],
+      let servers = root["mcpServers"] as? [String: Any]
+    else { return check("a new plugin config is written", false) }
+    check(
+      "it holds the bridge entry with a token file and no token",
+      ClientWiringMerge.isOurs(servers["prod-shopify"]) && !fresh.contains("BASTION_TOKEN")
+        && fresh.contains("--token-file="))
+    let manifest = ProjectFiles.json(ProjectFiles.pluginManifest)
+    check(
+      "writing it again changes nothing",
+      ProjectFiles.planPlugin(existing: fresh, manifest: manifest, desired: desired, owned: true)
+        .plan
+        == .unchanged)
+    check(
+      "emptying it deletes it",
+      ProjectFiles.planPlugin(existing: fresh, manifest: manifest, desired: [:], owned: true).plan
+        == .delete)
+    let other = "{\"name\": \"team-kit\"}"
+    if case .refused = ProjectFiles.planPlugin(
+      existing: fresh, manifest: other, desired: desired, owned: true
+    )
+    .plan {
+      check("another plugin in the folder is refused", true)
+    } else {
+      check("another plugin in the folder is refused", false)
+    }
+    if case .refused = ProjectFiles.planPlugin(
+      existing: fresh, manifest: nil, desired: desired, owned: true
+    )
+    .plan {
+      check("a config with no manifest is refused", true)
+    } else {
+      check("a config with no manifest is refused", false)
+    }
+    let mixed = ProjectFiles.json([
+      "mcpServers": [
+        "prod-shopify": bridgeEntry("shopify").merging(["disabled": true]) { a, _ in a },
+        "mine": ["command": "npx"],
+      ]
+    ])
+    let kept =
+      written(
+        ProjectFiles.planPlugin(
+          existing: mixed, manifest: manifest,
+          desired: ["prod-shopify": bridgeEntry("shopify", profile: "x")], owned: true)
+      )
+      .flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }?[
+        "mcpServers"] as? [String: Any]
+    check(
+      "a rewrite keeps the user's disabled and their own server",
+      (kept?["prod-shopify"] as? [String: Any])?["disabled"] as? Bool == true
+        && kept?["mine"] != nil)
+  }
+
+  static func projectFilesOnDisk() {
+    print("\nProject files: on disk")
+    let root = (NSTemporaryDirectory() as NSString).appendingPathComponent(
+      "bastion-project-files-\(UUID().uuidString)")
+    let manager = FileManager.default
+    defer { try? manager.removeItem(atPath: root) }
+    func folder(_ name: String) -> String {
+      let path = (root as NSString).appendingPathComponent(name)
+      try? manager.createDirectory(atPath: path, withIntermediateDirectories: true)
+      return path
+    }
+    func read(_ path: String) -> String? { try? String(contentsOfFile: path, encoding: .utf8) }
+    let fresh = folder("fresh")
+    let theirs = folder("theirs")
+    let theirsText = "[mcp_servers.mine]\ncommand = \"npx\"\n"
+    try? manager.createDirectory(
+      atPath: theirs + "/.codex", withIntermediateDirectories: true)
+    try? theirsText.write(toFile: theirs + "/.codex/config.toml", atomically: true, encoding: .utf8)
+    let gone = (root as NSString).appendingPathComponent("gone")
+
+    let desired = ["prod-shopify": bridgeEntry("shopify")]
+    var outcome = ProjectFiles.reconcile(
+      layout: .codex, desired: [fresh: desired, theirs: desired], previous: [gone])
+    check("a new folder gets the file", read(fresh + "/.codex/config.toml") != nil)
+    check("the ledger names it and not the refused folder", outcome.holding == [fresh, gone])
+    check(
+      "the repository's own file is untouched", read(theirs + "/.codex/config.toml") == theirsText)
+    check("and named as refused", outcome.refused[theirs] != nil)
+    check("a folder that is gone is not created", !manager.fileExists(atPath: gone))
+
+    try? "keep".write(toFile: fresh + "/.codex/notes", atomically: true, encoding: .utf8)
+    outcome = ProjectFiles.reconcile(layout: .codex, desired: [:], previous: [fresh])
+    check(
+      "taking the folder out removes the file",
+      !manager.fileExists(atPath: fresh + "/.codex/config.toml") && outcome.holding.isEmpty)
+    check(
+      "but not a folder with somebody else's file in it", read(fresh + "/.codex/notes") == "keep")
+    try? manager.removeItem(atPath: fresh + "/.codex/notes")
+    _ = ProjectFiles.reconcile(layout: .codex, desired: [fresh: desired], previous: [])
+    _ = ProjectFiles.reconcile(layout: .codex, desired: [:], previous: [fresh])
+    check("an emptied .codex folder goes too", !manager.fileExists(atPath: fresh + "/.codex"))
+
+    let agy = folder("agy")
+    try? manager.createDirectory(atPath: agy + "/.agents/skills", withIntermediateDirectories: true)
+    outcome = ProjectFiles.reconcile(
+      layout: .antigravity, desired: [agy: desired], previous: [])
+    check(
+      "agy gets a plugin with a manifest",
+      read(agy + "/.agents/plugins/bastion/plugin.json")?.contains("\"name\" : \"bastion\"") == true
+        && read(agy + "/.agents/plugins/bastion/mcp_config.json") != nil
+        && outcome.holding == [agy])
+    _ = ProjectFiles.reconcile(layout: .antigravity, desired: [:], previous: [agy])
+    check(
+      "emptying it removes the plugin folder and keeps .agents/skills",
+      !manager.fileExists(atPath: agy + "/.agents/plugins")
+        && manager.fileExists(atPath: agy + "/.agents/skills"))
+
+    let home = folder("home")
+    outcome = ProjectFiles.reconcile(
+      layout: .antigravity, desired: [home: desired], previous: [], home: home)
+    check(
+      "the home folder is refused",
+      outcome.refused[home] != nil && !manager.fileExists(atPath: home + "/.agents"))
+    let global = folder("home/.codex")
+    let globalText = "[mcp_servers.prod-shopify]\nurl = \"http://127.0.0.1:8720/s/prod/shopify\"\n"
+    try? globalText.write(toFile: global + "/config.toml", atomically: true, encoding: .utf8)
+    let linked = folder("linked")
+    try? manager.createSymbolicLink(atPath: linked + "/.codex", withDestinationPath: global)
+    outcome = ProjectFiles.reconcile(
+      layout: .codex, desired: [:], previous: [linked], protected: [global + "/config.toml"])
+    check(
+      "a .codex linked to the global one is refused, and the global file untouched",
+      outcome.refused[linked] != nil && read(global + "/config.toml") == globalText)
+    let away = (root as NSString).appendingPathComponent("unmounted")
+    outcome = ProjectFiles.reconcile(layout: .codex, desired: [:], previous: [away])
+    check("a folder that is not there stays in the ledger", outcome.holding == [away])
+    let broken = folder("broken")
+    try? manager.createDirectory(atPath: broken + "/.codex", withIntermediateDirectories: true)
+    try? "[mcp_servers.x\n".write(
+      toFile: broken + "/.codex/config.toml", atomically: true, encoding: .utf8)
+    outcome = ProjectFiles.reconcile(layout: .codex, desired: [:], previous: [broken])
+    check(
+      "so does one whose file cannot be read, which is left as it is",
+      outcome.holding == [broken] && read(broken + "/.codex/config.toml") == "[mcp_servers.x\n")
+  }
+
+  static func projectFilesWorktreesAndExcludes() {
+    print("\nProject files: worktrees and excludes")
+    let fs = tree(
+      [
+        "/r/.git/worktrees/one", "/r/.git/worktrees/two", "/r/.git/worktrees/three", "/wt/one",
+        "/p",
+      ],
+      files: [
+        "/r/.git/worktrees/one/gitdir": "/wt/one/.git\n",
+        "/r/.git/worktrees/one/commondir": "../..\n",
+        "/r/.git/worktrees/two/gitdir": "/wt/missing/.git\n",
+        "/r/.git/worktrees/three/gitdir": "relative/.git\n",
+        "/wt/one/.git": "gitdir: /r/.git/worktrees/one\n",
+      ])
+    check(
+      "a worktree whose folder exists is found",
+      ProjectFiles.worktrees(of: "/r", fs: fs) == ["/wt/one"])
+    check("none for a folder outside git", ProjectFiles.worktrees(of: "/p", fs: fs).isEmpty)
+    let excludes = ProjectFiles.excludes(
+      [.codex: ["/r"], .grok: ["/wt/one"], .antigravity: ["/p"]], fs: fs)
+    check(
+      "a worktree's lines go to its repository's exclude",
+      excludes == ["/r/.git/info/exclude": ["/.codex/config.toml", "/.grok/config.toml"]])
+    let both = GitExcludeBlock.mcp.updated(
+      GitExcludeBlock.skills.updated("*.log\n", entries: ["/.agents/skills/a"]),
+      entries: ["/.codex/config.toml"])
+    check(
+      "the MCP block sits beside the skills block",
+      both.contains(GitExcludeBlock.skills.begin) && both.contains(GitExcludeBlock.mcp.begin))
+    check(
+      "updating either block again changes nothing, in either order",
+      GitExcludeBlock.skills.updated(both, entries: ["/.agents/skills/a"]) == both
+        && GitExcludeBlock.mcp.updated(both, entries: ["/.codex/config.toml"]) == both)
+    let grown = GitExcludeBlock.skills.updated(both, entries: ["/.agents/skills/a", "/b"])
+    check(
+      "a changed block is replaced where it stands",
+      grown.range(of: GitExcludeBlock.skills.begin)!.lowerBound
+        < grown.range(of: GitExcludeBlock.mcp.begin)!.lowerBound)
+    check(
+      "and removing it leaves the skills block",
+      GitExcludeBlock.mcp.updated(both, entries: [])
+        == GitExcludeBlock.skills.updated("*.log\n", entries: ["/.agents/skills/a"]))
+  }
+
+  static func projectFilesTrust() {
+    print("\nProject files: trust")
+    let codex = """
+      model = "o3"
+
+      [projects."/Users/x/Projects/apps"]
+      trust_level = "trusted"
+
+      [projects."/Users/x/Projects/other"]
+      trust_level = "untrusted"
+
+      [mcp_servers.a]
+      trust_level = "trusted"
+      """
+    let trusted = ProjectFiles.trustedFolders(
+      in: codex, table: "projects", key: "trust_level", value: "\"trusted\"")
+    check("Codex's trusted folder is read", trusted == ["/Users/x/Projects/apps"])
+    check(
+      "a folder below it counts as trusted",
+      ProjectFiles.isTrusted("/Users/x/Projects/apps/bastion", in: trusted))
+    check("one beside it does not", !ProjectFiles.isTrusted("/Users/x/Projects/other", in: trusted))
+    let grok =
+      "[folders.\"/Users/x/a\"]\ntrusted = true\ndecided_at = 1\n\n[folders.\"/Users/x/b\"]\ntrusted = false\n"
+    check(
+      "Grok's trusted folder is read",
+      ProjectFiles.trustedFolders(in: grok, table: "folders", key: "trusted", value: "true")
+        == ["/Users/x/a"])
   }
 }
