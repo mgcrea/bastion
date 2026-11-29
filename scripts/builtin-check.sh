@@ -28,6 +28,17 @@ BUNDLE="io.mgcrea.bastion.debug"
 
 [ -x "$BIN" ] || { echo "no build — run \`make app\` first"; exit 2; }
 
+# Refuse rather than borrow the port. With another Bastion on it, the one
+# somebody is working in, the build under test fails to bind and every request
+# below, the mutating tools included, lands on that copy instead. A Debug build
+# left over from an earlier run is this script's to stop first.
+pkill -f "$BIN" 2>/dev/null || true
+sleep 1
+if nc -z 127.0.0.1 "$PORT" 2>/dev/null; then
+  echo "port $PORT is already in use, by another Bastion or something else: run with BASTION_PORT=<a free port>"
+  exit 2
+fi
+
 pass=0 fail=0
 ok()   { printf '  \033[32mok\033[0m   %s\n' "$1"; pass=$((pass + 1)); }
 bad()  { printf '  \033[31mFAIL\033[0m %s\n' "$1"; fail=$((fail + 1)); }
