@@ -828,7 +828,6 @@ extension ServerStore: SyncedStore {
     }
   }
 
-  var syncKinds: [ConfigSync.Kind] { [.server] }
   func syncFile(_ kind: ConfigSync.Kind) -> URL { fileURL }
   var syncUnreadable: Bool { unreadable != nil }
   func syncKnownFields(_ kind: ConfigSync.Kind) -> Set<String> { ["enabled", "definition"] }

@@ -448,7 +448,6 @@ final class ProfileStore {
 /// are neither secret nor per-Mac. Secrets stay in the Keychain; per-Mac values
 /// name code or a path on this Mac. See `SyncProjection`.
 extension ProfileStore: SyncedStore {
-  var syncKinds: [ConfigSync.Kind] { [.profile] }
   func syncFile(_ kind: ConfigSync.Kind) -> URL { fileURL }
   var syncUnreadable: Bool { unreadable != nil }
   func syncKnownFields(_ kind: ConfigSync.Kind) -> Set<String> { SyncProjection.profileFields }

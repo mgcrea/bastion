@@ -511,7 +511,6 @@ extension SkillStore: SyncedStore {
   /// The id of the one order entity.
   static let orderID = "skillsources"
 
-  var syncKinds: [ConfigSync.Kind] { [.skillSource, .order, .skillChoice] }
   func syncFile(_ kind: ConfigSync.Kind) -> URL { kind == .skillChoice ? skillsURL : sourcesURL }
   var syncUnreadable: Bool { unreadable != nil }
 

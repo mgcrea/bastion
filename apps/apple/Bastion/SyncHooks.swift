@@ -8,7 +8,6 @@ import Foundation
 /// section, because it needs the store's private row types.
 @MainActor
 protocol SyncedStore: AnyObject {
-  var syncKinds: [ConfigSync.Kind] { get }
   /// The file whose modification time stamps the launch pass's local
   /// changes, and whose absence means "fill from the cloud" rather than
   /// "everything was deleted".

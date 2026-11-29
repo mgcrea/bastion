@@ -276,7 +276,6 @@ final class WorkspaceStore {
 /// folder missing on this Mac is kept as typed and reaches nothing until it
 /// exists, as a moved folder already does.
 extension WorkspaceStore: SyncedStore {
-  var syncKinds: [ConfigSync.Kind] { [.workspace] }
   func syncFile(_ kind: ConfigSync.Kind) -> URL { fileURL }
   var syncUnreadable: Bool { unreadable != nil }
   func syncKnownFields(_ kind: ConfigSync.Kind) -> Set<String> {
