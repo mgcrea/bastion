@@ -91,10 +91,10 @@ one is a command that ships with Xcode itself — Xcode's own MCP server, run as
 supervised like a child, with nothing to install and Xcode's own per-agent approval in front of it.
 Anything else on npm can be added by package name, or by URL for a remote server.
 
-Nineteen of the twenty-four children sit behind a write gate; Shopify, Context7, Firecrawl, Exa and
-Tavily are read-only. The gate takes two shapes. Fifteen have an environment variable, and three of
-those are inverted — MongoDB, DBHub and Kubernetes name a read-only switch rather than a write switch,
-so Bastion sends the opposite value. The other four — Playwright, Supabase, Netlify and Apify — gate by
+Twenty-seven of the thirty-three children sit behind a write gate; Context7, Firecrawl, Exa, Tavily,
+Shopify Dev and Loki are read-only. The gate takes two shapes. Twenty-three have an environment
+variable, and three of those are inverted — MongoDB, DBHub and Kubernetes name a read-only switch
+rather than a write switch, so Bastion sends the opposite value. The other four — Playwright, Supabase, Netlify and Apify — gate by
 tool name instead, because their own read-only switch is a command-line flag and Bastion passes no
 argv: the named tools are absent from tools/list with writes off. A remote server has no environment to
 set either, so its writes are gated the same way. Code is fetched on demand into Bastion's own

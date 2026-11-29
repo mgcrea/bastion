@@ -969,6 +969,10 @@ const counts = {
   third: children.filter((s) => s.transport.vendor !== "mgcrea").length,
   remote: servers.filter((s) => s.transport.kind === "remote").length,
   system: servers.filter((s) => s.transport.kind === "system").length,
+  // A child's write gate: an environment variable, or else tool names.
+  gated: children.filter((s) => s.writeGate || (s.writeTools ?? []).length).length,
+  envGated: children.filter((s) => s.writeGate).length,
+  toolGated: children.filter((s) => !s.writeGate && (s.writeTools ?? []).length).length,
 };
 
 // Each claim names the file, the sentence to look for, and which count the word
@@ -993,6 +997,14 @@ const CLAIMS = [
     /endpoints, and ([a-z-]+) (?:is a command|are commands) that/,
     "system",
   ],
+  ["apps/website/public/llms.txt", /([A-Za-z-]+) of the [a-z-]+ children sit behind/, "gated"],
+  ["apps/website/public/llms.txt", /of the ([a-z-]+) children sit behind/, "children"],
+  ["apps/website/public/llms.txt", /two shapes\. ([A-Za-z-]+) have an environment/, "envGated"],
+  ["apps/website/public/llms.txt", /The other ([a-z-]+) — [A-Z]/, "toolGated"],
+  ["README.md", /a _catalog_ of ([a-z-]+), listed/, "total"],
+  ["README.md", /\*\*Catalog\*\* +\| ([a-z-]+) seeded servers/, "total"],
+  ["README.md", /None of the ([a-z-]+) catalog servers/, "total"],
+  ["README.md", /The ([a-z-]+) children written here run/, "own"],
 ];
 
 let miscounted = 0;
