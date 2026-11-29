@@ -33,14 +33,15 @@ whole app, not a crippled version.
 http://127.0.0.1:8720/s/<profile>/<server>
 ```
 
-Loopback only. Claude Code, VS Code, Cursor, ChatGPT & Codex and Antigravity CLI reach that URL
-directly. Claude Desktop, LM Studio and Windsurf are wired through `bastion-bridge`, a stdio shim
+Loopback only. Claude Code, VS Code, Cursor, ChatGPT & Codex, Antigravity CLI and Grok Build
+reach that URL directly for global profiles. Claude Desktop, LM Studio and Windsurf are wired through `bastion-bridge`, a stdio shim
 that starts Bastion on demand. Bastion writes those entries itself, one click per client, carries a
 revocable bearer token in each one rather than a credential, and rewrites every wired client when a
 profile is added or removed. Each extra Claude Code config directory (`~/.claude-<name>`) gets a row and a token of
-its own. A workspace scopes profiles to folders: its profiles are written into Claude Code's
-per-folder project blocks instead of the global list, so a session in one account's repository sees
-only that account's servers. Workspaces are Claude Code only for now.
+its own. A workspace scopes profiles to project folders in Claude Code, Codex, Grok Build and
+Antigravity CLI. Claude Code uses its per-folder project blocks. Bastion sets up project files for
+the other three and keeps tokens outside the repository. You can also make a workspace profile
+available in every folder for selected clients, including clients such as Claude Desktop.
 
 ## What the record holds, and what it does not
 

@@ -66,7 +66,77 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_40_1, v1_40_0, v1_39_0, v1_38_0, v1_37_0]
+  static let releases: [Release] = [v1_41_0, v1_40_1, v1_40_0, v1_39_0, v1_38_0]
+
+  // swift-format-ignore
+  private static let v1_41_0: Release = Release(
+    version: "1.41.0",
+    date: "2026-11-29",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Workspace profiles reach Codex, Grok Build and Antigravity CLI.",
+            body: [
+              "Bastion sets up project configuration for these clients alongside Claude Code. It keeps tokens outside the repository, excludes its own config files from Git, and leaves existing project configuration alone.",
+            ]),
+          Entry(
+            ordinal: 1,
+            headline: "Choose where a workspace profile is also global.",
+            body: [
+              "Use the globe menu next to a profile to make it available in every folder for selected clients, including Claude Desktop.",
+            ]),
+          Entry(
+            ordinal: 2,
+            headline: "Grok Build has its own client setup.",
+            body: [
+              "Bastion writes Grok's configuration directly. The bridge also accepts `--token-file` for clients that use it to connect from a project.",
+            ]),
+        ]),
+      Section(
+        name: "Fixed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 3,
+            headline: "OAuth refusals are visible in the browser.",
+            body: [
+              "The callback page tells you when sign-in was refused.",
+            ]),
+          Entry(
+            ordinal: 4,
+            headline: "Sync preserves held records and encryption keys.",
+            body: [
+              "An older version can no longer delete a held record, and a first push stops if the local encryption key cannot be read.",
+            ]),
+          Entry(
+            ordinal: 5,
+            headline: "Custom servers validate their write gate.",
+            body: [
+              "Bastion rejects a gate that names a variable the server definition does not declare.",
+            ]),
+        ]),
+      Section(
+        name: "Security",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 6,
+            headline: "A client config holding Bastion's token is never readable by another user, even for a moment.",
+            body: [
+              "Writing a client's config used to stage the new file at the default mode and set 0600 only after swapping it in, and a swap hands the new file the old one's mode: a 0644 `mcp.json` held the new token at 0644 from the swap until the chmod after it. The staged file is now created 0600, and an existing config is made 0600 before the swap. From swift-mcp-kit 1.11.0, which took this from Cupertino.",
+            ]),
+          Entry(
+            ordinal: 7,
+            headline: "OAuth checks the destinations it contacts.",
+            body: [
+              "Token, registration and revocation endpoints follow the same internal-address rules as discovery.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_40_1: Release = Release(
@@ -219,48 +289,11 @@ nonisolated enum Changelog {
         ]),
     ])
 
-  // swift-format-ignore
-  private static let v1_37_0: Release = Release(
-    version: "1.37.0",
-    date: "2026-11-07",
-    sections: [
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Only Bastion follows servers added outside Bastion.",
-            body: [
-              "With the switch on, a server another app writes into the profile's `.claude.json` (Cupertino switching on a surface, `claude mcp add`) was refused by the allowlist until Bastion next launched or its own servers changed, and Claude Code left it out of `/mcp` without saying why. Bastion now watches that file and adds the server to the list about a second after it lands. Only a list that is missing a server it should allow is rewritten: one you edited by hand is left alone, as before, and a write that keeps failing is logged once rather than on every Claude Code session.",
-            ]),
-        ]),
-    ])
-
   /// Work that is written down but not shipped.
   ///
   /// `nil` in any tagged build: CI asserts the CHANGELOG's head section is the
   /// tag's version, so there is no `[Unreleased]` left to emit by then. The
   /// pane shows it in debug builds only, where it is true of what is running.
-  // swift-format-ignore
-  private static let unreleasedRelease: Release = Release(
-    version: "Unreleased",
-    date: "",
-    sections: [
-      Section(
-        name: "Security",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "A client config holding Bastion's token is never readable by another user, even for a moment.",
-            body: [
-              "Writing a client's config used to stage the new file at the default mode and set 0600 only after swapping it in, and a swap hands the new file the old one's mode: a 0644 `mcp.json` held the new token at 0644 from the swap until the chmod after it. The staged file is now created 0600, and an existing config is made 0600 before the swap. From swift-mcp-kit 1.11.0, which took this from Cupertino.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  static let unreleased: Release? = unreleasedRelease
+  static let unreleased: Release? = nil
   // </generated:changelog>
 }

@@ -4,10 +4,32 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.40.1` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.41.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
-## [Unreleased]
+## [1.41.0] - 2026-11-29
+
+**Workspace profiles in more clients.** Codex, Grok Build and Antigravity CLI now pick up your workspace profiles in project folders. You can also make a workspace profile available everywhere in selected clients.
+
+### Added
+
+- **Workspace profiles reach Codex, Grok Build and Antigravity CLI.** Bastion sets up
+  project configuration for these clients alongside Claude Code. It keeps tokens outside
+  the repository, excludes its own config files from Git, and leaves existing project
+  configuration alone.
+- **Choose where a workspace profile is also global.** Use the globe menu next to a profile
+  to make it available in every folder for selected clients, including Claude Desktop.
+- **Grok Build has its own client setup.** Bastion writes Grok's configuration directly.
+  The bridge also accepts `--token-file` for clients that use it to connect from a project.
+
+### Fixed
+
+- **OAuth refusals are visible in the browser.** The callback page tells you when sign-in
+  was refused.
+- **Sync preserves held records and encryption keys.** An older version can no longer
+  delete a held record, and a first push stops if the local encryption key cannot be read.
+- **Custom servers validate their write gate.** Bastion rejects a gate that names a
+  variable the server definition does not declare.
 
 ### Security
 
@@ -17,6 +39,16 @@ are taken from this file, which is the curated summary.
   `mcp.json` held the new token at 0644 from the swap until the chmod after it. The staged file is
   now created 0600, and an existing config is made 0600 before the swap. From swift-mcp-kit
   1.11.0, which took this from Cupertino.
+
+- **OAuth checks the destinations it contacts.** Token, registration and revocation
+  endpoints follow the same internal-address rules as discovery.
+
+### Internal
+
+- The website client list and `llms.txt` cover Grok Build and the expanded workspace support.
+- Catalog generation checks the documented server counts and rejects unknown schema keys.
+- Live checks refuse occupied ports, and the client wiring check rebuilds its dependency
+  after an Xcode update. Keychain account listing now uses a single query.
 
 ## [1.40.1] - 2026-11-28
 

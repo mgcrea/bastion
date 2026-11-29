@@ -91,18 +91,13 @@ struct WorkspaceDetail: View {
           .font(.caption).foregroundStyle(.orange)
           .fixedSize(horizontal: false, vertical: true)
       } else {
-        // The list Claude Code actually keys on: each repository, and each
-        // plain folder on the way to one. Collapsed, because under a parent
-        // folder it runs to dozens of lines.
-        //
-        // "Applies in", not "written into": read as "written into", the list
-        // looked like a config file dropped in each folder, when it is one
-        // entry per folder in Claude Code's own `~/.claude.json`.
+        // Each repository and each plain folder on the way to one.
+        // Collapsed because a parent folder can expand to dozens of lines.
         DisclosureGroup(isExpanded: $showsReach) {
           VStack(alignment: .leading, spacing: 2) {
             Text(
-              "One entry per folder in ~/.claude.json. Nothing is written into the folders "
-                + "themselves."
+              "Claude Code uses one entry per folder in ~/.claude.json. Other supported clients "
+                + "use configuration files in the project folders."
             )
             .font(.caption).foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)

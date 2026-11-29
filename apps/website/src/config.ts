@@ -337,7 +337,7 @@ export const TRIAL = {
  * before it. CI holds it to the pbxproj's MARKETING_VERSION, and
  * `src/data/changelog.ts` to a released section of CHANGELOG.md.
  */
-export const APP_VERSION = "1.40.1";
+export const APP_VERSION = "1.41.0";
 
 /**
  * The MCP clients Bastion can wire in one click.
@@ -349,8 +349,8 @@ export const APP_VERSION = "1.40.1";
  * use.
  *
  * Codex is one entry and three surfaces — ChatGPT, the Codex CLI and the IDE
- * extension share a single TOML config, which is why it is spliced rather than
- * re-serialised like the JSON seven.
+ * extension share a single TOML config. Bastion preserves the surrounding
+ * formatting when it updates the Codex and Grok Build TOML files.
  */
 export const CLIENTS = [
   { name: "Claude Code", config: "~/.claude.json" },
@@ -361,6 +361,7 @@ export const CLIENTS = [
   { name: "Windsurf", config: "windsurf/mcp_config.json", viaBridge: true },
   { name: "ChatGPT & Codex", config: "~/.codex/config.toml" },
   { name: "Antigravity CLI", config: "~/.gemini/config/mcp_config.json" },
+  { name: "Grok Build", config: "~/.grok/config.toml" },
 ] as const;
 
 /** macOS 26 or later: the icon is an Icon Composer bundle, which nothing older renders. */
