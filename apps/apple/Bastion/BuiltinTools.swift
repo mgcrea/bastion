@@ -205,7 +205,9 @@ enum BuiltinTools {
         + "now, and the profiles scoped to it. A profile in any workspace is left out of every "
         + "client's global list and written only for those folders: into Claude Code's project "
         + "blocks, and into the .codex/config.toml, .grok/config.toml and "
-        + ".agents/plugins/bastion folder Codex, Grok Build and Antigravity read there."),
+        + ".agents/plugins/bastion folder Codex, Grok Build and Antigravity read there. "
+        + "'global_in' maps a profile id to the client ids that also get it in their global "
+        + "list, in every folder, as if it were in no workspace."),
 
     Declaration(
       "list_skills", title: "List skills",
@@ -449,7 +451,8 @@ enum BuiltinTools {
       "Create a workspace or replace one by name, then rewire every configured client. A folder "
         + "inside a git repository means the whole repository. Any other folder means itself "
         + "plus every repository up to three levels below it. Profiles listed here leave every "
-        + "client's global list, and only Claude Code gets them, in those folders.",
+        + "client's global list, and only Claude Code, Codex, Grok Build and Antigravity get "
+        + "them, in those folders, unless 'global_in' also makes one global in some clients.",
       properties: [
         "name": schema("string", "Kebab-case, e.g. 'rgis'."),
         "folders": [
@@ -466,6 +469,16 @@ enum BuiltinTools {
           "description":
             "Optional. Skill ids, as list_skills shows them, linked only into these folders' "
             + "repositories. Replaces the current list when given; left as is when omitted.",
+        ],
+        "global_in": [
+          "type": "object",
+          "additionalProperties": ["type": "array", "items": ["type": "string"]],
+          "description":
+            "Optional. Profile id → client ids, as list_clients shows them, that ALSO get that "
+            + "profile in their global list, in every folder: the way to give a workspace "
+            + "profile to Claude Desktop without moving it to Everywhere. Keys must be in "
+            + "'profiles'. Replaces the current map when given; left as is when omitted, "
+            + "except that profiles no longer listed lose their entry.",
         ],
       ],
       required: ["name", "folders", "profiles"], mutates: true),
@@ -983,6 +996,7 @@ enum BuiltinTools {
         "resolves_to": store.resolvedKeys(workspace).sorted(),
         "profiles": workspace.profiles,
         "skills": workspace.skills,
+        "global_in": workspace.globalIn,
       ]
     }
   }
@@ -1027,14 +1041,40 @@ enum BuiltinTools {
       }
       skills = list
     }
+    var globalIn = saved?.globalIn ?? [:]
+    if let given = arguments["global_in"], !(given is NSNull) {
+      guard let map = given as? [String: [String]] else {
+        throw ToolError.badArgument(
+          name: "global_in", expected: "an object of profile id → array of client ids")
+      }
+      let outside = map.keys.filter { !profiles.contains($0) }.sorted()
+      guard outside.isEmpty else {
+        throw ToolError.badArgument(
+          name: "global_in",
+          expected: "keys listed in 'profiles'; not there: \(outside.joined(separator: ", "))")
+      }
+      // A client id already saved here is accepted even when this Mac has no
+      // such client: the map syncs from Macs whose clients differ.
+      let knownClients = Set(ClientWiring.all.map(\.id))
+        .union((saved?.globalIn.values).map { Set($0.joined()) } ?? [])
+      let unknown = Set(map.values.joined()).subtracting(knownClients).sorted()
+      guard unknown.isEmpty else {
+        throw ToolError.badArgument(
+          name: "global_in",
+          expected: "client ids list_clients shows; not found: \(unknown.joined(separator: ", "))")
+      }
+      globalIn = map
+    }
     try WorkspaceStore.shared.upsert(
-      Workspace(name: name, folders: expanded, profiles: profiles, skills: skills))
+      Workspace(
+        name: name, folders: expanded, profiles: profiles, skills: skills, globalIn: globalIn))
     let written = WorkspaceStore.shared.workspaces.first { $0.name == name }
     return [
       "name": name,
       "resolves_to": written.map { WorkspaceStore.shared.resolvedKeys($0).sorted() } ?? [],
       "profiles": profiles,
       "skills": skills,
+      "global_in": written?.globalIn ?? [:],
       "note":
         "Clients Bastion already configures were rewired. Start a new Claude Code session to "
         + "pick it up.",

@@ -169,6 +169,7 @@ struct WiringCheck {
     workspaceChangeFilter()
     workspaceAssignments()
     workspaceProfileRename()
+    workspaceAlsoGlobal()
     projectReconcile()
     projectFilesTOMLPlan()
     projectFilesPluginPlan()
@@ -2821,6 +2822,72 @@ struct WiringCheck {
     check("a workspace already holding the new id keeps one", out[1].profiles == ["live/ovh"])
     check("a workspace without the old id is untouched", out[2] == workspaces[2])
     check("nothing else about a workspace moves", out[0].folders == ["A"] && out[0].name == "rgis")
+  }
+
+  static func workspaceAlsoGlobal() {
+    print("\nWorkspaces: also global in some clients")
+    let workspaces = [
+      Workspace(
+        name: "rgis", folders: ["A"], profiles: ["rgis/grafana", "rgis/ovh"],
+        globalIn: ["rgis/grafana": ["claude-desktop"]]),
+      Workspace(
+        name: "apps", folders: ["B"], profiles: ["rgis/ovh", "local/calque"],
+        globalIn: ["rgis/ovh": ["claude-code@skitrust"]]),
+    ]
+    check(
+      "a client on a profile's list gets it globally",
+      WorkspaceScope.excludedFromGlobal(workspaces, client: "claude-desktop")
+        == ["rgis/ovh", "local/calque"])
+    check(
+      "every other client still leaves it out",
+      WorkspaceScope.excludedFromGlobal(workspaces, client: "cursor")
+        == WorkspaceScope.scopedIDs(workspaces))
+    check(
+      "a profile in two workspaces is global where either says so",
+      WorkspaceScope.alsoGlobalIDs(workspaces, client: "claude-code@skitrust") == ["rgis/ovh"])
+    check(
+      "a Claude Code config directory is its own client",
+      WorkspaceScope.alsoGlobalIDs(workspaces, client: "claude-code").isEmpty)
+
+    let stray = Workspace(
+      name: "x", folders: [], profiles: ["a/b"],
+      globalIn: ["a/b": ["cursor", "claude-desktop", "cursor"], "gone/c": ["cursor"], "a/d": []])
+    check(
+      "pruning keeps members only, sorted, without repeats",
+      stray.pruned().globalIn == ["a/b": ["claude-desktop", "cursor"]])
+    check(
+      "a profile not in the workspace is global nowhere through it",
+      stray.clients(alsoGlobal: "gone/c").isEmpty)
+
+    let moved = WorkspaceScope.moving(["rgis/grafana"], from: "rgis", to: "apps", in: workspaces)
+    check("a profile moved out loses its clients", moved[0].globalIn.isEmpty)
+    check(
+      "and does not take them to the workspace it lands in",
+      moved[1].globalIn == ["rgis/ovh": ["claude-code@skitrust"]])
+    let everywhere = WorkspaceScope.scoping("rgis/ovh", to: nil, in: workspaces)
+    check(
+      "a profile sent to Everywhere drops every list",
+      everywhere.allSatisfy { $0.globalIn["rgis/ovh"] == nil })
+    let renamed = WorkspaceScope.renamingProfile(
+      workspaces, from: "rgis/grafana", to: "live/grafana")
+    check(
+      "a renamed profile keeps its clients",
+      renamed[0].globalIn == ["live/grafana": ["claude-desktop"]])
+    check(
+      "a move that changes nothing compares equal",
+      WorkspaceScope.moving(["rgis/grafana"], from: "rgis", to: "rgis", in: workspaces)
+        == workspaces)
+
+    let plain = Workspace(name: "p", folders: [], profiles: [])
+    let text = (try? JSONEncoder().encode(plain)).map { String(decoding: $0, as: UTF8.self) } ?? ""
+    check("an empty map stays out of the file", !text.contains("globalIn"))
+    let old = Data(#"{"name":"p","folders":[],"profiles":["a/b"]}"#.utf8)
+    check(
+      "a file written before it existed decodes with none",
+      (try? JSONDecoder().decode(Workspace.self, from: old))?.globalIn == [:])
+    let round = (try? JSONEncoder().encode(workspaces[0]))
+      .flatMap { try? JSONDecoder().decode(Workspace.self, from: $0) }
+    check("a map round-trips", round == workspaces[0])
   }
 
   /// A renamed profile changes its endpoint, so the merge cannot recognise the

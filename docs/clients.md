@@ -634,8 +634,9 @@ of ours that reaches an endpoint being written under a different key, so the old
 ## Workspaces
 
 A workspace is a named set of folders plus the profiles that should appear only
-there. A profile in any workspace leaves every client's global list, and is
-written into Claude Code's per-folder project blocks
+there. A profile in any workspace leaves every client's global list, except
+the clients a workspace [also makes it global in](#also-global-in-some-clients),
+and is written into Claude Code's per-folder project blocks
 (`projects[<folder>].mcpServers` in `.claude.json`) for the folders its
 workspaces resolve to.
 
@@ -686,6 +687,33 @@ than three levels below the picked folder, and a repository nested inside
 another, since the scan never descends into a repository. Which key Claude Code
 uses for a nested repository was not measured; the innermost root is the
 assumption.
+
+### Also global in some clients
+
+Some clients have no folders to scope to. Claude Desktop's chat and Cowork
+read only the global list, so before this setting a workspace profile could
+reach them only by moving to Everywhere, which puts it in every client. Now
+each profile on a workspace's page has a globe menu listing the clients on this
+Mac. A client ticked there gets the profile in its global list too, exactly as
+if the profile were in no workspace, and every other client keeps the folder
+scoping. `upsert_workspace` takes the same thing as `global_in`.
+
+It is stored on the workspace, as `globalIn`: profile id → client ids, left out
+of `workspaces.json` while empty. Three choices behind that:
+
+- **Per workspace, not per profile.** A profile dragged to another workspace
+  or to Everywhere loses its list, and a profile in two workspaces is global in
+  a client when either workspace says so.
+- **Full client ids.** `claude-code@skitrust` and `claude-code` are separate
+  entries, because each config directory is its own client.
+  An id no client on this Mac has is kept and shown so it can be cleared, since
+  the list syncs to Macs whose clients differ.
+- **Global wins over the folder.** A client that gets a profile globally does
+  not also get it in its project blocks or project files. Otherwise Claude Code
+  would list it twice, once from each scope.
+
+Unticking a client takes the entry back out of that client's global block on
+the same rewire, by the same `retiring` path a newly scoped profile takes.
 
 ### Codex, Grok Build and Antigravity: a file in the folder
 

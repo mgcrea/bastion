@@ -363,8 +363,11 @@ enum ClientWiring {
   /// what is not in it, so a partial answer would unwire the rest.
   static func projectEntries(for client: Client) -> [String: [Profile: String]] {
     guard client.hasProjectScope else { return [:] }
+    // A profile this client gets globally is not written again per folder:
+    // Claude Code would list it twice, once from each scope.
+    let global = WorkspaceStore.shared.alsoGlobalIDs(for: client.id)
     var assigned = WorkspaceStore.shared.projectAssignments(
-      for: ProfileStore.shared.onEnabledServers)
+      for: ProfileStore.shared.onEnabledServers.filter { !global.contains($0.id) })
     // A file in a folder is not shared with the repository's worktrees the way
     // Claude Code's project block is, so each worktree gets its own.
     if client.projectFiles != nil {
@@ -560,7 +563,7 @@ enum ClientWiring {
   static func status(of client: Client, profiles: [Profile]) -> Status {
     // Scoped profiles are not expected in the global block, so they must not be
     // counted missing there. Their folders are reported by the client pane.
-    let profiles = WorkspaceStore.shared.globalOnly(profiles)
+    let profiles = WorkspaceStore.shared.globalOnly(profiles, for: client.id)
     guard client.isInstalled else { return .notInstalled }
     guard hasConfig(client) else { return .audited(.notConfigured) }
     let config: Config
@@ -641,10 +644,11 @@ enum ClientWiring {
     retiring: Set<String>,
     force: Bool
   ) throws -> URL? {
-    // Scoped profiles leave the global block of EVERY client. Retiring every
-    // scoped id, not only the ones passed in, is what removes an entry written
-    // before its profile was scoped.
-    let scoped = WorkspaceStore.shared.scopedProfileIDs
+    // Scoped profiles leave the global block of every client, except the ones
+    // a workspace also makes global in this one. Retiring every excluded id,
+    // not only the ones passed in, is what removes an entry written before its
+    // profile was scoped, or before this client was taken off its list.
+    let scoped = WorkspaceStore.shared.excludedFromGlobal(for: client.id)
     let profiles = profiles.filter { !scoped.contains($0.id) }
     let retiring = retiring.union(scoped)
     let planned = projectEntries(for: client)

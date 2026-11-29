@@ -14,16 +14,33 @@ nonisolated struct Workspace: Codable, Equatable, Identifiable {
   /// Skill ids (`<source>:<skill>`) linked only into this workspace's
   /// repositories. Absent from a file written before skills existed.
   var skills: [String]
+  /// Profile id → the client ids that ALSO get that profile in their global
+  /// list, the way a profile in no workspace is. For a client with no folders
+  /// to scope to, Claude Desktop above all, this is the only way a workspace
+  /// profile reaches it short of moving the profile to Everywhere, which puts
+  /// it in every client.
+  ///
+  /// Client ids are full ids (`claude-code@skitrust`, not the family), because
+  /// each Claude Code config directory is a client of its own. An id no client
+  /// on this Mac has is kept, as a dead profile id is: the list travels to
+  /// other Macs, whose clients differ. Only profiles in `profiles` count;
+  /// `pruned` drops the rest. Absent from a file written before it existed,
+  /// and left out of the file while empty.
+  var globalIn: [String: [String]]
   var id: String { name }
 
-  init(name: String, folders: [String], profiles: [String], skills: [String] = []) {
+  init(
+    name: String, folders: [String], profiles: [String], skills: [String] = [],
+    globalIn: [String: [String]] = [:]
+  ) {
     self.name = name
     self.folders = folders
     self.profiles = profiles
     self.skills = skills
+    self.globalIn = globalIn
   }
 
-  private enum CodingKeys: String, CodingKey { case name, folders, profiles, skills }
+  private enum CodingKeys: String, CodingKey { case name, folders, profiles, skills, globalIn }
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -31,6 +48,36 @@ nonisolated struct Workspace: Codable, Equatable, Identifiable {
     folders = try container.decode([String].self, forKey: .folders)
     profiles = try container.decode([String].self, forKey: .profiles)
     skills = try container.decodeIfPresent([String].self, forKey: .skills) ?? []
+    globalIn = try container.decodeIfPresent([String: [String]].self, forKey: .globalIn) ?? [:]
+  }
+
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(name, forKey: .name)
+    try container.encode(folders, forKey: .folders)
+    try container.encode(profiles, forKey: .profiles)
+    try container.encode(skills, forKey: .skills)
+    if !globalIn.isEmpty { try container.encode(globalIn, forKey: .globalIn) }
+  }
+
+  /// `globalIn` holding only this workspace's profiles, each list sorted and
+  /// without repeats, and no empty list. Every path that saves a workspace
+  /// goes through it, so a profile taken out of a workspace takes its clients
+  /// with it.
+  func pruned() -> Workspace {
+    var next = self
+    let members = Set(profiles)
+    next.globalIn = globalIn.reduce(into: [:]) { out, pair in
+      guard members.contains(pair.key) else { return }
+      let clients = Array(Set(pair.value)).sorted()
+      if !clients.isEmpty { out[pair.key] = clients }
+    }
+    return next
+  }
+
+  /// The clients that also get `profileID` in their global list.
+  func clients(alsoGlobal profileID: String) -> Set<String> {
+    profiles.contains(profileID) ? Set(globalIn[profileID] ?? []) : []
   }
 }
 
@@ -161,6 +208,25 @@ nonisolated enum WorkspaceScope {
     Set(workspaces.flatMap(\.profiles))
   }
 
+  /// The profile ids left out of one client's global block: every scoped id
+  /// but the ones a workspace holding them also makes global in `client`. A
+  /// profile in two workspaces is global in a client when either says so.
+  static func excludedFromGlobal(_ workspaces: [Workspace], client: String) -> Set<String> {
+    scopedIDs(workspaces).subtracting(alsoGlobalIDs(workspaces, client: client))
+  }
+
+  /// The scoped profile ids a workspace also makes global in `client`.
+  static func alsoGlobalIDs(_ workspaces: [Workspace], client: String) -> Set<String> {
+    var out = Set<String>()
+    for workspace in workspaces {
+      for profile in workspace.profiles
+      where workspace.clients(alsoGlobal: profile).contains(client) {
+        out.insert(profile)
+      }
+    }
+    return out
+  }
+
   /// `workspaces` after moving profiles from one section of the sidebar to
   /// another. A nil `from` or `to` is Everywhere.
   ///
@@ -183,7 +249,7 @@ nonisolated enum WorkspaceScope {
       if workspace.name == to {
         next.profiles = Array(Set(next.profiles).union(moving)).sorted()
       }
-      return next
+      return next.pruned()
     }
   }
 
@@ -203,7 +269,7 @@ nonisolated enum WorkspaceScope {
       } else {
         next.profiles.removeAll { $0 == profileID }
       }
-      return next
+      return next.pruned()
     }
   }
 
@@ -219,7 +285,12 @@ nonisolated enum WorkspaceScope {
       guard workspace.profiles.contains(oldID) else { return workspace }
       var next = workspace
       next.profiles = (next.profiles.filter { $0 != oldID && $0 != newID } + [newID]).sorted()
-      return next
+      // The clients follow the profile. The new id's own list, from a dead
+      // profile of that id kept by design, joins them.
+      if let clients = next.globalIn.removeValue(forKey: oldID) {
+        next.globalIn[newID, default: []] += clients
+      }
+      return next.pruned()
     }
   }
 

@@ -42,13 +42,16 @@ struct ClientDetail: View {
   /// file may still hold an entry under it and this pane's job is to say what is
   /// in the file.
   /// Scoped profiles are not among them: they belong in project blocks, and the
-  /// Workspaces card reports those.
-  private var profiles: [Profile] { WorkspaceStore.shared.globalOnly(ProfileStore.shared.profiles) }
+  /// Workspaces card reports those. A scoped profile a workspace also makes
+  /// global in this client is.
+  private var profiles: [Profile] {
+    WorkspaceStore.shared.globalOnly(ProfileStore.shared.profiles, for: client.id)
+  }
 
   /// The profiles Configure writes to the global block, and the only ones the
   /// audit is taken over.
   private var writable: [Profile] {
-    WorkspaceStore.shared.globalOnly(ProfileStore.shared.onEnabledServers)
+    WorkspaceStore.shared.globalOnly(ProfileStore.shared.onEnabledServers, for: client.id)
   }
 
   /// One entry Bastion would write — or one it wrote and no longer would — and

@@ -73,7 +73,7 @@ final class WorkspaceStore {
         return false
       }
       return true
-    }
+    }.map { $0.pruned() }
     rescan()
   }
 
@@ -176,6 +176,7 @@ final class WorkspaceStore {
     next.folders = Array(Set(next.folders)).sorted()
     next.profiles = Array(Set(next.profiles)).sorted()
     next.skills = Array(Set(next.skills)).sorted()
+    next = next.pruned()
     workspaces.removeAll { $0.name == original }
     workspaces.append(next)
     workspaces.sort { $0.name < $1.name }
@@ -225,9 +226,33 @@ final class WorkspaceStore {
 
   func isScoped(_ profile: Profile) -> Bool { scopedProfileIDs.contains(profile.id) }
 
-  func globalOnly(_ profiles: [Profile]) -> [Profile] {
-    let scoped = scopedProfileIDs
-    return profiles.filter { !scoped.contains($0.id) }
+  /// The profiles that go in `client`'s global list: those in no workspace,
+  /// and the scoped ones a workspace also makes global there.
+  func globalOnly(_ profiles: [Profile], for client: String) -> [Profile] {
+    let excluded = WorkspaceScope.excludedFromGlobal(workspaces, client: client)
+    return profiles.filter { !excluded.contains($0.id) }
+  }
+
+  /// The profile ids left out of `client`'s global list.
+  func excludedFromGlobal(for client: String) -> Set<String> {
+    WorkspaceScope.excludedFromGlobal(workspaces, client: client)
+  }
+
+  /// The scoped profile ids a workspace also makes global in `client`.
+  func alsoGlobalIDs(for client: String) -> Set<String> {
+    WorkspaceScope.alsoGlobalIDs(workspaces, client: client)
+  }
+
+  /// Make one of a workspace's profiles global in one client too, or stop,
+  /// in one save and one rewire.
+  func setAlsoGlobal(_ profileID: String, in workspace: String, client: String, _ on: Bool) throws {
+    guard var draft = workspaces.first(where: { $0.name == workspace }),
+      draft.profiles.contains(profileID)
+    else { return }
+    var clients = Set(draft.globalIn[profileID] ?? [])
+    if on { clients.insert(client) } else { clients.remove(client) }
+    draft.globalIn[profileID] = Array(clients)
+    try replace(with: workspaces.map { $0.name == workspace ? draft.pruned() : $0 })
   }
 
   func workspaces(containing profile: Profile) -> [Workspace] {
@@ -255,7 +280,7 @@ extension WorkspaceStore: SyncedStore {
   func syncFile(_ kind: ConfigSync.Kind) -> URL { fileURL }
   var syncUnreadable: Bool { unreadable != nil }
   func syncKnownFields(_ kind: ConfigSync.Kind) -> Set<String> {
-    ["name", "folders", "profiles", "skills"]
+    ["name", "folders", "profiles", "skills", "globalIn"]
   }
 
   private var home: String { FileManager.default.homeDirectoryForCurrentUser.path }
