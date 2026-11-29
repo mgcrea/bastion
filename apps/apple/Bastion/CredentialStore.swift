@@ -330,7 +330,7 @@ nonisolated enum CredentialStore {
     // the developer's own, and a per-item ACL prompt is a modal dialog arriving
     // in the middle of a shutter.
     if DemoSeed.isEnabled { return [] }
-    let modern = rawAccounts(baseQuery(scope, account: nil))
+    let modern = rawAccounts(baseQuery(scope, account: nil), scope: scope)
     guard usesDataProtection, !migrationDone else { return modern }
     return KeychainMigration.union(modern: modern, legacy: legacyAccounts(scope))
   }
@@ -351,16 +351,10 @@ nonisolated enum CredentialStore {
     return rows.compactMap { $0[kSecAttrAccount as String] as? String }
   }
 
-  private static func rawAccounts(_ base: [String: Any]) -> [String] {
-    var query = base
-    query[kSecReturnAttributes as String] = true
-    query[kSecMatchLimit as String] = kSecMatchLimitAll
-
-    var item: CFTypeRef?
-    guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess,
-      let rows = item as? [[String: Any]]
-    else { return [] }
-    return rows.compactMap { $0[kSecAttrAccount as String] as? String }
+  /// `checkedAccounts` with a refusal read as nothing there: for listing to
+  /// show or to sweep, never for a decision the migration takes.
+  private static func rawAccounts(_ base: [String: Any], scope: Scope) -> [String] {
+    (try? checkedAccounts(base, scope: scope)) ?? []
   }
 
   // MARK: - The migration's primitives
@@ -369,7 +363,7 @@ nonisolated enum CredentialStore {
   // every call reaches. Nothing else calls these.
 
   static func legacyAccounts(_ scope: Scope) -> [String] {
-    rawAccounts(baseQuery(scope, account: nil, legacy: true))
+    rawAccounts(baseQuery(scope, account: nil, legacy: true), scope: scope)
   }
 
   /// Both listings a pass plans from, each throwing on a refusal. See
@@ -403,10 +397,11 @@ nonisolated enum CredentialStore {
     try add(baseQuery(scope, account: account), data: Data(value.utf8), account: account)
   }
 
-  /// The account names on the data protection side only. A pass plans against
-  /// these: `accounts` lists both keychains while one is pending.
+  /// The account names on the data protection side only, for the self-test's
+  /// assertions. A pass plans from `checkedModernAccounts`, which throws on a
+  /// refusal: `accounts` lists both keychains while one is pending.
   static func modernAccounts(_ scope: Scope) -> [String] {
-    rawAccounts(baseQuery(scope, account: nil))
+    rawAccounts(baseQuery(scope, account: nil), scope: scope)
   }
 
   /// The value on the data protection side only, for the read-back a pass

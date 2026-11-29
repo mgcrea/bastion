@@ -20,7 +20,7 @@ extension KeychainMigration {
 
     var outcomes: [String: [Outcome]] = [:]
     for scope in CredentialStore.Scope.credentialScopes {
-      // `modernAccounts`, never `accounts`: while a pass is pending `accounts`
+      // `checkedModernAccounts`, never `accounts`: while a pass is pending `accounts`
       // lists both keychains, so every login account would look moved already
       // and be dropped without a copy.
       //
