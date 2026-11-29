@@ -269,6 +269,13 @@ check "nor PATH" \
 check "nor name a reserved write gate" \
   "$(tool checkrw add_custom_server '{"id":"checkreserved","display_name":"X","npm_name":"@x/y","write_gate":"NODE_TLS_REJECT_UNAUTHORIZED","env":[{"name":"A"}]}')" \
   'NODE_TLS_REJECT_UNAUTHORIZED is set by Bastion'
+# The editor refuses these before saving; the tool reaches the store directly.
+check "nor a write gate that is not one of its variables" \
+  "$(tool checkrw add_custom_server '{"id":"checkreserved","display_name":"X","npm_name":"@x/y","write_gate":"A_WRITES","env":[{"name":"A"}]}')" \
+  'would gate nothing'
+check "nor an empty one" \
+  "$(tool checkrw add_custom_server '{"id":"checkreserved","display_name":"X","npm_name":"@x/y","write_gate":"","env":[{"name":"A"}]}')" \
+  'would gate nothing'
 absent "and neither attempt left a row behind" "$(tool checkro list_servers '{}')" 'checkreserved'
 # A remote server has no environment: its variables are headers, so a name
 # like the one `ServerHandoff` derives for an app id starting `node-` is fine.

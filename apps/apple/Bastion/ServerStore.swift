@@ -433,6 +433,7 @@ final class ServerStore {
     case unusablePackage(String)
     case unusableEndpoint(String)
     case unusableVariable(String)
+    case unusableWriteGate(String)
     case oauthNeedsEndpoint
     case reservedVariable(String)
     case contradictoryVariable(name: String, detail: String)
@@ -460,6 +461,10 @@ final class ServerStore {
         return detail
       case .unusableVariable(let name):
         return "'\(name)' is not a usable environment variable name"
+      case .unusableWriteGate(let gate):
+        return
+          "'\(gate)' is not one of this server's variables, so it would gate nothing — add it, "
+          + "or leave the write gate out"
       case .reservedVariable(let name):
         return
           "\(name) is set by Bastion, or can change what code a server runs, so a custom server cannot declare it"
@@ -584,6 +589,12 @@ final class ServerStore {
         in: definition.env.map(\.name) + [definition.writeGate].compactMap { $0 })
     {
       throw StoreError.reservedVariable(reserved)
+    }
+    // A gate the server never reads gates nothing, and would read as off in
+    // every UI while the server did whatever it liked. The editor checks this
+    // before saving; here it holds for `add_custom_server` and sync too.
+    if let gate = definition.writeGate, !definition.env.contains(where: { $0.name == gate }) {
+      throw StoreError.unusableWriteGate(gate)
     }
     // The three combinations a switch cannot be in. The editor clears these as
     // they are typed, so reaching here means a hand-edited file in Application
