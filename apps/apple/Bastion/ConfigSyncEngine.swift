@@ -342,9 +342,11 @@ final class ConfigSyncEngine {
         localMissing: !existed && snapshot.values.contains { $0.entity != nil })
       input.retryHeld = launch
       // An id whose key is there but unreadable is left alone, never taken
-      // for a deletion because it is missing from what decoded.
-      input.untouchable = Set(
-        snapshot.keys.filter { unreadableKeys.contains(ConfigSync.key(kind, id: $0)) })
+      // for a deletion because it is missing from what decoded, nor
+      // overwritten because this Mac has the id and never agreed it.
+      input.untouchable = Set(snapshot.keys).union(local.keys).filter {
+        unreadableKeys.contains(ConfigSync.key(kind, id: $0))
+      }
       let plan = ConfigSync.plan(input)
 
       var pushes = plan.push

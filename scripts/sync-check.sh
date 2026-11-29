@@ -105,8 +105,10 @@ json.dump(servers, open(os.path.join(support, "servers.json"), "w"), indent=2)
 profiles = [p for p in load("profiles.json", []) if not p.get("name", "").startswith("synccheck")]
 profiles.append({"name": "synccheck", "server": "bastion", "values": {}, "allowWrites": True})
 json.dump(profiles, open(os.path.join(support, "profiles.json"), "w"), indent=2)
-workspaces = [w for w in load("workspaces.json", []) if w.get("name") not in ("synccheck", "synccheck-garbled")]
+workspaces = [w for w in load("workspaces.json", []) if w.get("name") not in ("synccheck", "synccheck-garbled", "synccheck-garbled-here")]
 workspaces.append({"name": "synccheck-garbled", "folders": [], "profiles": [], "skills": []})
+# Made here and never agreed, so not in the snapshot below.
+workspaces.append({"name": "synccheck-garbled-here", "folders": [], "profiles": [], "skills": []})
 json.dump(workspaces, open(os.path.join(support, "workspaces.json"), "w"), indent=2)
 PY
 
@@ -163,6 +165,7 @@ retired = {"v": 1, "kind": "server", "id": "synccheck-retired", "at": sys.argv[3
 cloud[key("server", "synccheck-retired")] = json.dumps(retired, sort_keys=True)
 # A value under a key this build cannot read at all.
 cloud[key("workspace", "synccheck-garbled")] = "not an envelope"
+cloud[key("workspace", "synccheck-garbled-here")] = "not one either"
 cloud["epoch"] = sys.argv[2]
 json.dump(cloud, open(sys.argv[1], "w"), indent=2, sort_keys=True)
 PY
@@ -237,6 +240,7 @@ check "a catalog id this build does not ship is never sent as a deletion" "$(env
 check "and stays in servers.json" "$(cat "$SUPPORT/servers.json")" 'synccheck-retired'
 check "an unreadable key is not taken as a deletion" "$(tool synccheck list_workspaces '{}')" 'synccheck-garbled'
 check "and is left as it was" "$(cat "$CLOUD")" 'not an envelope'
+check "even when this Mac has the id and never agreed it" "$(cat "$CLOUD")" 'not one either'
 
 echo
 echo "Sending"
