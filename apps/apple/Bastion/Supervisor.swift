@@ -174,13 +174,7 @@ nonisolated final class Supervisor: @unchecked Sendable {
     guard server.isEnabled else {
       throw SupervisorError.serverDisabled(serverID)
     }
-    // Before anything is spawned or reached: what a custom server runs or
-    // reaches was chosen on another Mac until somebody here says yes.
-    switch ServerApprovalStore.refusal(for: server) {
-    case .waiting(let from): throw SupervisorError.awaitingApproval(server: serverID, from: from)
-    case .unknown: throw SupervisorError.approvalsUnreadable(serverID)
-    case nil: break
-    }
+    try Self.requireApproval(server)
     guard let profile = ProfileStore.lookup(name: profileName, server: serverID) else {
       throw SupervisorError.unknownProfile(profile: profileName, server: serverID)
     }
@@ -308,6 +302,16 @@ nonisolated final class Supervisor: @unchecked Sendable {
   /// check, because a profile with no credential fails the same way whichever
   /// transport it is on, and saying so before a request leaves the machine is
   /// better than relaying a 401 back.
+  /// Before anything is spawned or reached: what a custom server runs or
+  /// reaches was chosen on another Mac until somebody here says yes.
+  private static func requireApproval(_ server: BastionServer) throws {
+    switch ServerApprovalStore.refusal(for: server) {
+    case .waiting(let from): throw SupervisorError.awaitingApproval(server: server.id, from: from)
+    case .unknown: throw SupervisorError.approvalsUnreadable(server.id)
+    case nil: break
+    }
+  }
+
   private func remoteInstanceFor(profile: Profile, server: BastionServer) throws
     -> RemoteInstance
   {
@@ -381,11 +385,7 @@ nonisolated final class Supervisor: @unchecked Sendable {
         throw SupervisorError.unknownProfile(profile: profile.name, server: server.id)
       }
       guard freshServer.isEnabled else { throw SupervisorError.serverDisabled(server.id) }
-      switch ServerApprovalStore.refusal(for: freshServer) {
-      case .waiting(let from): throw SupervisorError.awaitingApproval(server: server.id, from: from)
-      case .unknown: throw SupervisorError.approvalsUnreadable(server.id)
-      case nil: break
-      }
+      try Self.requireApproval(freshServer)
       let missing = ProfileEnvironment.missing(for: fresh, server: freshServer)
       guard missing.isEmpty else {
         throw SupervisorError.notConfigured(profile: fresh.name, missing: missing)
