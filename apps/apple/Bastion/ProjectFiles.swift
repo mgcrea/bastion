@@ -266,15 +266,18 @@ enum ProjectFiles {
           "this folder's \(layout.relativePath) is the client's own global config"
         continue
       }
+      let owned = previous.contains(folder)
+      var wrote = false
       do {
         let (plan, skipped) = try planFolder(
-          folder: folder, layout: layout, desired: wanted, owned: previous.contains(folder))
+          folder: folder, layout: layout, desired: wanted, owned: owned)
         if !skipped.isEmpty { outcome.skipped[folder] = skipped }
         switch plan {
         case .unchanged: break
         case .write(let text):
           try write(text, folder: folder, layout: layout)
           outcome.written += 1
+          wrote = true
         case .delete:
           try remove(folder: folder, layout: layout)
           outcome.removed += 1
@@ -286,9 +289,12 @@ enum ProjectFiles {
       }
       // Kept while the file is there and cannot be read: it is still
       // Bastion's, and forgetting it would leave it unexcluded and orphaned.
+      // Only a file Bastion owns or has just written: one holding entries
+      // shaped like Bastion's is still the repository's own, and taking it
+      // into the ledger would make it Bastion's to edit on the next pass.
       let read = servers(in: folder, layout: layout)
       let holds = read.servers?.values.contains { ClientWiringMerge.isOurs($0) } == true
-      if holds || (previous.contains(folder) && read.problem != nil) {
+      if (owned || wrote) && holds || (owned && read.problem != nil) {
         outcome.holding.insert(folder)
       }
     }

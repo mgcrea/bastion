@@ -3820,6 +3820,24 @@ struct WiringCheck {
     check("and named as refused", outcome.refused[theirs] != nil)
     check("a folder that is gone is not created", !manager.fileExists(atPath: gone))
 
+    // A teammate committed a file Bastion wrote: shaped like Bastion's, and
+    // still not Bastion's to edit, now or on the next pass.
+    let committed = folder("committed")
+    try? manager.createDirectory(
+      atPath: committed + "/.codex", withIntermediateDirectories: true)
+    let committedText = read(fresh + "/.codex/config.toml") ?? ""
+    try? committedText.write(
+      toFile: committed + "/.codex/config.toml", atomically: true, encoding: .utf8)
+    let adopted = ProjectFiles.reconcile(
+      layout: .codex, desired: [committed: ["prod-npm": bridgeEntry("npm")]], previous: [])
+    check(
+      "a file not in the ledger is not taken into it for holding Bastion's entries",
+      !adopted.holding.contains(committed) && adopted.refused[committed] != nil)
+    _ = ProjectFiles.reconcile(layout: .codex, desired: [:], previous: adopted.holding)
+    check(
+      "so the next pass leaves it alone",
+      read(committed + "/.codex/config.toml") == committedText)
+
     try? "keep".write(toFile: fresh + "/.codex/notes", atomically: true, encoding: .utf8)
     outcome = ProjectFiles.reconcile(layout: .codex, desired: [:], previous: [fresh])
     check(
