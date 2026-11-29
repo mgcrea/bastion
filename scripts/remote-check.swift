@@ -481,6 +481,20 @@ struct RemoteCheck {
           "issuer": "https://as.example", "authorization_endpoint": "http://as.example/auth",
           "token_endpoint": "https://as.example/token",
         ], expecting: URL(string: "https://as.example")!)) == nil)
+    // The endpoints come from the authorization server's own answer, so the
+    // hop rule applies to them: a public AS must not aim the token call,
+    // registration or revocation at an internal address by naming it.
+    for key in ["token_endpoint", "registration_endpoint", "revocation_endpoint"] {
+      var json: [String: Any] = [
+        "issuer": "https://as.example", "authorization_endpoint": "https://as.example/auth",
+        "token_endpoint": "https://as.example/token",
+      ]
+      json[key] = "https://169.254.169.254/latest"
+      check(
+        "a \(key) on a private address is refused",
+        (try? RemoteOAuth.Metadata.parse(json, expecting: URL(string: "https://as.example")!))
+          == nil)
+    }
 
     print("\nOAuth: PKCE")
     // RFC 7636 §A's own test vector. PKCE is what makes a public client safe,

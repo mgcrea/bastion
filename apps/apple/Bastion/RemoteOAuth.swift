@@ -193,8 +193,16 @@ nonisolated enum RemoteOAuth {
     /// The issuer check is the load-bearing one: a document fetched for issuer
     /// A that declares itself issuer B is either misconfigured or an attempt to
     /// aim the browser somewhere else, and neither is worth guessing through.
-    static func parse(_ json: [String: Any], expecting issuer: URL) throws -> Metadata {
-      func https(_ key: String, required: Bool) throws -> URL? {
+    ///
+    /// The endpoints Bastion itself calls (token, registration, revocation)
+    /// are judged by shape against `internalHosts`, the waiver discovery
+    /// gives this hop: they come from the server's own answer, so a public
+    /// server must not aim them at an internal address by naming one. The
+    /// authorization endpoint is only opened in the browser.
+    static func parse(
+      _ json: [String: Any], expecting issuer: URL, internalHosts: [InternalHost] = []
+    ) throws -> Metadata {
+      func https(_ key: String, required: Bool, called: Bool = true) throws -> URL? {
         guard let raw = json[key] as? String, !raw.isEmpty else {
           if required { throw OAuthError.discoveryFailed("no \(key)") }
           return nil
@@ -202,6 +210,7 @@ nonisolated enum RemoteOAuth {
         guard let url = URL(string: raw), url.scheme?.lowercased() == "https" else {
           throw OAuthError.notHTTPS(raw)
         }
+        if called { try RemoteEndpoint.validateShape(url, internalHosts: internalHosts) }
         return url
       }
 
@@ -213,7 +222,7 @@ nonisolated enum RemoteOAuth {
       let methods = (json["code_challenge_methods_supported"] as? [String]) ?? []
       return Metadata(
         issuer: issuer,
-        authorization: try https("authorization_endpoint", required: true)!,
+        authorization: try https("authorization_endpoint", required: true, called: false)!,
         token: try https("token_endpoint", required: true)!,
         registration: try https("registration_endpoint", required: false),
         revocation: try https("revocation_endpoint", required: false),

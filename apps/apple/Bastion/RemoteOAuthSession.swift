@@ -261,7 +261,13 @@ nonisolated final class RemoteOAuthSession: @unchecked Sendable {
         (200..<300).contains(status)
       else { continue }
       do {
-        return try RemoteOAuth.Metadata.parse(json, expecting: issuer)
+        let metadata = try RemoteOAuth.Metadata.parse(
+          json, expecting: issuer, internalHosts: hopAllowance)
+        // `parse` judged the shapes; a name is judged by what it resolves to.
+        for called in [metadata.token, metadata.registration, metadata.revocation] {
+          if let called { try RemoteEndpoint.preflight(called, internalHosts: hopAllowance) }
+        }
+        return metadata
       } catch {
         // A document that parsed as the wrong issuer is a finding, not a miss.
         // Recorded and carried, so the failure names it rather than saying
