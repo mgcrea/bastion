@@ -77,8 +77,38 @@ const isReserved = (name) => {
  */
 const LOOKS_LOCAL = /(_PATH|_FILE|_DIR|_ARGS|_BIN|_CONFIG|USERCONFIG)$/;
 
+/**
+ * The keys each object may hold, read from the schema wherever it says
+ * `additionalProperties: false`. Read rather than retyped, so a field added
+ * to the schema is allowed here at once. Without it a misspelt optional field
+ * (`writeTool`, `perMac`) was dropped in silence, and with it the protection
+ * it named.
+ */
+const SCHEMA = JSON.parse(read("scripts/servers.schema.json"));
+const keysOf = (node) => new Set(Object.keys(node.properties));
+const SERVER_SCHEMA = SCHEMA.definitions.server.properties;
+const ALLOWED = {
+  manifest: keysOf(SCHEMA),
+  server: keysOf(SCHEMA.definitions.server),
+  transport: Object.fromEntries(
+    SERVER_SCHEMA.transport.oneOf.map((t) => [t.properties.kind.const, keysOf(t)]),
+  ),
+  env: keysOf(SERVER_SCHEMA.env.items),
+  boolean: keysOf(SERVER_SCHEMA.env.items.properties.boolean),
+  header: keysOf(SERVER_SCHEMA.env.items.properties.header),
+  authMode: keysOf(SERVER_SCHEMA.authModes.items),
+  callbackEnv: keysOf(SERVER_SCHEMA.callbackEnv.items),
+};
+const unknownKeys = (value, allowed) =>
+  value && typeof value === "object" && !Array.isArray(value)
+    ? Object.keys(value).filter((key) => !allowed.has(key))
+    : [];
+
 const validate = (servers) => {
   const problems = [];
+  for (const key of unknownKeys(manifest, ALLOWED.manifest)) {
+    problems.push(`unknown key "${key}"`);
+  }
   const seen = new Set();
   // Every child's dev-checkout directory name. Unique by derivation within each
   // vendor, but not ACROSS them: an unscoped third-party package called
@@ -92,6 +122,24 @@ const validate = (servers) => {
     const p = (msg) => problems.push(`${at}: ${msg}`);
 
     // ── shape
+    const unknown = (where, value, allowed) => {
+      for (const key of unknownKeys(value, allowed)) p(`${where}unknown key "${key}"`);
+    };
+    unknown("", s, ALLOWED.server);
+    if (ALLOWED.transport[s.transport?.kind]) {
+      unknown("transport: ", s.transport, ALLOWED.transport[s.transport.kind]);
+    }
+    for (const [j, e] of (s.env ?? []).entries()) {
+      unknown(`env[${j}]: `, e, ALLOWED.env);
+      unknown(`env[${j}].boolean: `, e?.boolean, ALLOWED.boolean);
+      unknown(`env[${j}].header: `, e?.header, ALLOWED.header);
+    }
+    for (const [j, m] of (s.authModes ?? []).entries()) {
+      unknown(`authModes[${j}]: `, m, ALLOWED.authMode);
+    }
+    for (const [j, c] of (s.callbackEnv ?? []).entries()) {
+      unknown(`callbackEnv[${j}]: `, c, ALLOWED.callbackEnv);
+    }
     if (!/^[a-z][a-z0-9-]*$/.test(s.id ?? "")) p("id must be kebab-case");
     if (seen.has(s.id)) p("duplicate id");
     seen.add(s.id);
