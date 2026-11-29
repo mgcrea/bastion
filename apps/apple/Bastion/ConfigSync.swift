@@ -277,6 +277,11 @@ nonisolated enum ConfigSync {
         let unrelatedDeletion = snap == nil && incoming.deleted && local != nil
         if same {
           plan.adopt.append(incoming)
+        } else if stale, local == nil, snap?.held == true {
+          // Missing here because it could not be applied, not because it was
+          // deleted: `outgoing` would be a tombstone, and the other Macs would
+          // remove what only this Mac failed to take.
+          break
         } else if stale || unrelatedDeletion {
           plan.push.append(outgoing)
         } else if !localChanged {

@@ -3512,6 +3512,9 @@ struct UnitCheck {
     check(
       "a held entity missing here is not a deletion",
       merge(snap: ["w": held], remote: ["w": unusable]) == .init())
+    check(
+      "an older version landing over a held entity is not answered with a deletion",
+      merge(snap: ["w": held], remote: ["w": remote(a, at: stamp(5))]).push.isEmpty)
     let editedHeld = merge(local: ["w": a], snap: ["w": held], remote: ["w": unusable])
     check("a held entity edited here still pushes", editedHeld.push.map(\.id) == ["w"])
     check(
