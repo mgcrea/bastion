@@ -174,12 +174,24 @@ nonisolated final class RemoteOAuthCallback: Sendable {
         continue
       }
 
-      Self.respond(
-        client, status: "200 OK",
-        body: """
-          <h1>Authorized</h1>
-          <p>Bastion has the token. You can close this window.</p>
-          """)
+      // A refusal comes back on the same path, `error` in place of `code`
+      // (RFC 6749 §4.1.2.1). It ends the flow just the same, and the session
+      // reports it, but this page must not claim a token.
+      if query.contains(where: { $0.name == "error" }) {
+        Self.respond(
+          client, status: "200 OK",
+          body: """
+            <h1>Not authorized</h1>
+            <p>The sign in was refused or cancelled. You can close this window.</p>
+            """)
+      } else {
+        Self.respond(
+          client, status: "200 OK",
+          body: """
+            <h1>Authorized</h1>
+            <p>Bastion has the token. You can close this window.</p>
+            """)
+      }
       guard let url = URL(string: "http://127.0.0.1:\(port)\(target)") else { continue }
       return url
     }

@@ -690,6 +690,36 @@ struct RemoteCheck {
       check("the loopback listener works — \(error.localizedDescription)", false)
     }
 
+    // A person who clicks Deny lands on the same callback, with `error` in
+    // place of `code`. The flow ends there, and the page must not tell them
+    // Bastion has a token.
+    do {
+      let callback = try RemoteOAuthCallback()
+      final class Box: @unchecked Sendable { var url: URL? }
+      let box = Box()
+      let finished = DispatchSemaphore(value: 0)
+      Thread.detachNewThread {
+        box.url = try? callback.waitForCallback(timeout: 15, expecting: "st4te")
+        finished.signal()
+      }
+      let done = DispatchSemaphore(value: 0)
+      var page = ""
+      URLSession(configuration: .ephemeral).dataTask(
+        with: URL(
+          string: "http://127.0.0.1:\(callback.port)/oauth/callback?error=access_denied&state=st4te"
+        )!
+      ) { data, _, _ in
+        page = data.map { String(decoding: $0, as: UTF8.self) } ?? ""
+        done.signal()
+      }.resume()
+      _ = done.wait(timeout: .now() + 5)
+      _ = finished.wait(timeout: .now() + 10)
+      check("a refusal still ends the flow", box.url?.absoluteString.contains("error=") == true)
+      check("and its page does not say Authorized", !page.isEmpty && !page.contains("Authorized"))
+    } catch {
+      check("the loopback listener works — \(error.localizedDescription)", false)
+    }
+
     // Browsers open speculative connections and send nothing on them. Each one
     // used to be read until the FLOW's deadline, so one accepted ahead of the
     // real redirect held it in the backlog until the authorization timed out.
