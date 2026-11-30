@@ -173,7 +173,9 @@ fi
 # listening on is not this app's claim to make.
 LISTENING="$(lsof -nP -iTCP -sTCP:LISTEN -a -p "$PID" 2>/dev/null | tail -n +2 || true)"
 if [ -z "$LISTENING" ]; then
-  fail "the app is not listening at all (expected 127.0.0.1:$PORT)"
+  # Most often another Bastion (the installed one) already holds the port, and
+  # the probes below then answer from that copy.
+  fail "the app is not listening at all (expected 127.0.0.1:$PORT; if another Bastion holds it, set BASTION_PORT to a free port)"
 elif printf '%s\n' "$LISTENING" | grep -qE '(\*|0\.0\.0\.0):'; then
   fail "listening on a wildcard address:"
   printf '%s\n' "$LISTENING" | sed 's/^/          /'

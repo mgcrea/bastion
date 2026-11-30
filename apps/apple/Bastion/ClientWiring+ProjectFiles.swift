@@ -176,6 +176,7 @@ extension ClientWiring {
       home: FileManager.default.homeDirectoryForCurrentUser.path)
     ProjectFileLedger.record(client.id, outcome.holding)
     if outcome.holding.isEmpty && desired.isEmpty { ClientTokenFile.remove(for: client.id) }
+    if layout == .grok { grantGrokTrust(client, holding: outcome.holding) }
     lastProjectOutcome[client.id] = outcome
     folderStateCache[client.id] = nil
     syncExcludes(before: before, after: ProjectFileLedger.byLayout)
@@ -198,6 +199,27 @@ extension ClientWiring {
   /// What the last write said about each folder, for the client pane. Only
   /// what reading the folder again cannot say: refusals and skipped keys.
   static var lastProjectOutcome: [String: ProjectFiles.Outcome] = [:]
+
+  /// Trust every folder Grok would otherwise ignore, and take the grant back
+  /// when the folder leaves the ledger. Runs on a rewire that changes no
+  /// project file, so a folder written before this existed is covered too.
+  private static func grantGrokTrust(_ client: Client, holding: Set<String>) {
+    let home = FileManager.default.homeDirectoryForCurrentUser
+    let trust = GrokFolderTrust.apply(
+      holding: holding,
+      trustFile: home.appendingPathComponent(".grok/trusted_folders.toml").path,
+      ledgerFile: AppSupport.directory.appendingPathComponent("grok-trust.json").path)
+    if trust.unread {
+      hostLog(
+        "wiring", .error,
+        "\(client.displayName): left folder trust alone — the trust file could not be read")
+    } else if trust.added + trust.removed > 0 {
+      hostLog(
+        "wiring", .info,
+        "\(client.displayName): trusted \(trust.added) folder"
+          + "\(trust.added == 1 ? "" : "s") and withdrew \(trust.removed)")
+    }
+  }
 
   /// Rewrite Bastion's MCP block in every exclude file either ledger reaches.
   /// Every client's folders count, so Codex's unwire does not take Grok's line

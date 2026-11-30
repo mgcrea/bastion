@@ -4,8 +4,18 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.41.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.42.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
+
+## [1.42.0] - 2026-11-30
+
+**Grok Build reads workspace profiles automatically.** Bastion trusts a folder when it writes Grok Build’s project configuration, so your workspace profile is ready when you open a session there.
+
+### Added
+
+- **Grok Build trusts a folder when Bastion writes its project file.** A session
+  then reads that file without a separate trust step. A folder already marked
+  untrusted is left that way, and the grant is removed when the project file goes.
 
 ## [1.41.0] - 2026-11-29
 

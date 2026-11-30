@@ -13,7 +13,9 @@ import MCPKitWiring
 /// - Codex reads `<folder>/.codex/config.toml`, once the folder is trusted in
 ///   `~/.codex/config.toml`.
 /// - Grok Build reads `<folder>/.grok/config.toml`, once the folder is trusted
-///   in `~/.grok/trusted_folders.toml`.
+///   in `~/.grok/trusted_folders.toml`. Bastion grants that trust for each
+///   folder it holds a project file in. A nested checkout is its own folder:
+///   trusting the directory above it does not reach it.
 /// - agy loads a workspace plugin, `<folder>/.agents/plugins/<name>/`, with no
 ///   enable step and no trust prompt, and names its servers `<name>_<key>`.
 ///
@@ -446,5 +448,226 @@ enum ProjectFiles {
       if parent == path || parent.isEmpty { return false }
       path = parent
     }
+  }
+}
+
+/// Grok Build's folder-trust file, kept in step with the project files.
+///
+/// A session reads `.grok/config.toml` only after the folder is trusted, and
+/// trust of a parent does not cover a nested git checkout, so each folder
+/// Bastion holds a file in is named on its own. `trusted = false` is a
+/// decision and is not overwritten. A grant is taken back when the folder
+/// stops holding a project file, and only while its table is still the two
+/// keys written here.
+enum GrokFolderTrust {
+  struct Plan: Equatable {
+    var text: String
+    var granted: Set<String>
+  }
+
+  /// `granted` is the folders whose trust entry Bastion added, and still owns.
+  static func plan(
+    existing: String?, holding: Set<String>, granted: Set<String>, now: Int
+  ) -> Plan {
+    let parsed = parse(existing ?? "")
+    var kept: [Block] = []
+    var owned: Set<String> = []
+    var seen: Set<String> = []
+    for block in parsed {
+      guard let path = block.path else {
+        kept.append(block)
+        continue
+      }
+      seen.insert(path)
+      let ours = granted.contains(path)
+      if !holding.contains(path) {
+        if ours && block.removable { continue }
+        kept.append(block)
+        continue
+      }
+      kept.append(block)
+      if ours && block.trusted == true { owned.insert(path) }
+    }
+    var adding: [Block] = []
+    for path in holding.subtracting(seen).sorted() {
+      adding.append(entry(path, now: now))
+      owned.insert(path)
+    }
+    if adding.isEmpty && kept.count == parsed.count {
+      return Plan(text: existing ?? "", granted: owned)
+    }
+    return Plan(text: render(kept + adding), granted: owned)
+  }
+
+  /// Bring `trustFile` in line with `holding`. A file that is present and
+  /// cannot be read is left as it is: planning from nothing would grant and
+  /// revoke against an empty document.
+  static func apply(
+    holding: Set<String>, trustFile: String, ledgerFile: String,
+    now: Int = Int(Date().timeIntervalSince1970)
+  ) -> Outcome {
+    let manager = FileManager.default
+    let existing: String?
+    if manager.fileExists(atPath: trustFile) {
+      guard let text = try? String(contentsOfFile: trustFile, encoding: .utf8) else {
+        return Outcome(added: 0, removed: 0, unread: true)
+      }
+      existing = text
+    } else {
+      existing = nil
+    }
+    let prior: Set<String>
+    if manager.fileExists(atPath: ledgerFile) {
+      guard let data = try? Data(contentsOf: URL(fileURLWithPath: ledgerFile)),
+        let names = try? JSONDecoder().decode([String].self, from: data)
+      else { return Outcome(added: 0, removed: 0, unread: true) }
+      prior = Set(names)
+    } else {
+      prior = []
+    }
+    let planned = plan(existing: existing, holding: holding, granted: prior, now: now)
+    if planned.text != (existing ?? "") {
+      do {
+        try manager.createDirectory(
+          atPath: (trustFile as NSString).deletingLastPathComponent,
+          withIntermediateDirectories: true)
+        try planned.text.write(toFile: trustFile, atomically: true, encoding: .utf8)
+      } catch {
+        return Outcome(added: 0, removed: 0, unread: true)
+      }
+    }
+    if planned.granted != prior {
+      do {
+        try manager.createDirectory(
+          atPath: (ledgerFile as NSString).deletingLastPathComponent,
+          withIntermediateDirectories: true)
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try encoder.encode(planned.granted.sorted()).write(
+          to: URL(fileURLWithPath: ledgerFile), options: .atomic)
+      } catch {
+        return Outcome(added: 0, removed: 0, unread: true)
+      }
+    }
+    return Outcome(
+      added: planned.granted.subtracting(prior).count,
+      removed: prior.subtracting(planned.granted).count,
+      unread: false)
+  }
+
+  struct Outcome: Equatable {
+    var added: Int
+    var removed: Int
+    /// The trust file or the grant ledger was present and could not be read.
+    var unread: Bool
+  }
+
+  private struct Block {
+    var path: String?
+    var lines: [String]
+    var trusted: Bool?
+    /// `trusted = true` and nothing besides `decided_at`. Safe to delete.
+    var removable: Bool
+  }
+
+  private static func entry(_ path: String, now: Int) -> Block {
+    Block(
+      path: path,
+      lines: ["[folders.\"\(quoted(path))\"]", "trusted = true", "decided_at = \(now)"],
+      trusted: true, removable: true)
+  }
+
+  private static func parse(_ text: String) -> [Block] {
+    var lines = text.components(separatedBy: "\n")
+    if lines.last == "" { lines.removeLast() }
+    var blocks: [Block] = []
+    var raw: [String] = []
+    var index = 0
+    func flush() {
+      if !raw.isEmpty {
+        blocks.append(Block(path: nil, lines: raw, trusted: nil, removable: false))
+        raw = []
+      }
+    }
+    while index < lines.count {
+      let line = lines[index]
+      guard let path = folderPath(line.trimmingCharacters(in: .whitespaces)) else {
+        raw.append(line)
+        index += 1
+        continue
+      }
+      flush()
+      var body = [line]
+      index += 1
+      var trusted: Bool?
+      var removable = true
+      var sawTrusted = false
+      while index < lines.count {
+        let next = lines[index]
+        let trimmed = next.trimmingCharacters(in: .whitespaces)
+        // A blank line is the gap before the next table, not part of this one.
+        if trimmed.isEmpty || trimmed.hasPrefix("[") { break }
+        body.append(next)
+        index += 1
+        let parts = trimmed.split(separator: "=", maxSplits: 1).map {
+          $0.trimmingCharacters(in: .whitespaces)
+        }
+        guard parts.count == 2 else {
+          removable = false
+          continue
+        }
+        switch parts[0] {
+        case "trusted":
+          sawTrusted = true
+          if parts[1] == "true" {
+            trusted = true
+          } else if parts[1] == "false" {
+            trusted = false
+            removable = false
+          } else {
+            removable = false
+          }
+        case "decided_at":
+          if Int(parts[1]) == nil { removable = false }
+        default:
+          removable = false
+        }
+      }
+      if !sawTrusted { removable = false }
+      blocks.append(Block(path: path, lines: body, trusted: trusted, removable: removable))
+    }
+    flush()
+    return blocks
+  }
+
+  private static func render(_ blocks: [Block]) -> String {
+    var lines: [String] = []
+    for block in blocks {
+      if block.path != nil, let last = lines.last, last != "" { lines.append("") }
+      for line in block.lines where !(line.isEmpty && lines.last == "") {
+        lines.append(line)
+      }
+    }
+    while lines.first == "" { lines.removeFirst() }
+    while lines.last == "" { lines.removeLast() }
+    guard !lines.isEmpty else { return "" }
+    return lines.joined(separator: "\n") + "\n"
+  }
+
+  private static func folderPath(_ line: String) -> String? {
+    let prefix = "[folders.\""
+    guard line.hasPrefix(prefix), line.hasSuffix("\"]") else { return nil }
+    let body = line.dropFirst(prefix.count).dropLast(2)
+    return body.replacingOccurrences(of: "\\\\", with: "\\")
+      .replacingOccurrences(of: "\\\"", with: "\"")
+  }
+
+  private static func quoted(_ path: String) -> String {
+    var out = ""
+    for character in path {
+      if character == "\\" || character == "\"" { out.append("\\") }
+      out.append(character)
+    }
+    return out
   }
 }

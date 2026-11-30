@@ -729,6 +729,25 @@ session started two folders below the repository root:
 | Grok Build      | `.grok/config.toml`                                     | HTTP, with `bearer_token_file`      | the folder is trusted (`~/.grok/trusted_folders.toml`)                                     |
 | Antigravity CLI | `.agents/plugins/bastion/{plugin.json,mcp_config.json}` | bastion-bridge with `--token-file=` | always: a workspace plugin needs no enable step and no trust                               |
 
+To measure again after a client update, put a throwaway git repository's files
+in front of a loopback server that logs each request's `Authorization` header,
+and start a real session in a subfolder. The listing commands are not enough,
+and each CLI has a trap:
+
+- **Grok:** `grok mcp doctor <name>` starts the server and logs a handshake. It
+  suggests "re-run with --trust", but no such flag exists. Trust the folder by
+  adding `[folders."<path>"] trusted = true` to `~/.grok/trusted_folders.toml`,
+  and put the file back afterwards. Grok's own manual is in
+  `~/.grok/docs/user-guide/` (MCP: `07-mcp-servers.md`).
+- **Codex:** a `-c 'projects."<path>".trust_level="trusted"'` override does not
+  count as trust, so `codex mcp list` hides the project server. Add a real
+  `[projects."<path>"]` table to `~/.codex/config.toml`, then remove it.
+  `codex exec` waits on stdin unless given `</dev/null`.
+- **agy:** `agy plugin list` and `agy mcp list` do not show workspace plugins.
+  Run a turn, `agy -p "…" </dev/null`, and watch the server get launched. agy
+  ships no manual on disk; `strings ~/.local/bin/agy | grep mcp_config` is
+  where its plugin and MCP docs are.
+
 **No token goes into the folder.** That was the objection that kept these
 clients out of workspaces: a file in a repository is one `git add -A` from a
 public commit. The entries name a file instead,
@@ -779,10 +798,18 @@ whose file no longer parses stays in the ledger, and a ledger that will not
 decode stops project files from being written at all rather than treating
 every file Bastion wrote as somebody else's.
 
-Trust is reported, never granted. The client pane reads Codex's and Grok's
-trusted folders and says so beside a folder neither it nor any folder above it
-is in. agy namespaces a plugin's servers, so `prod-shopify` is
-`bastion_prod-shopify` there.
+Grok's trust is granted, Codex's is only reported. A session reads
+`.grok/config.toml` after the folder is named in `~/.grok/trusted_folders.toml`,
+and trust of a parent does not cover a nested git checkout, so a rewire adds
+`trusted = true` for each folder Bastion holds a Grok project file in. That
+same decision also lets the folder's hooks, instructions and skills run.
+`trusted = false` is left as written: the pane still says Grok is ignoring the
+file. A grant is removed when the folder stops holding a project file, and
+only while its table is still the `trusted` and `decided_at` lines Bastion
+wrote. Codex's pane reads `trust_level` and says so beside a folder neither it
+nor any folder above it is in; Bastion does not write that file. agy
+namespaces a plugin's servers, so `prod-shopify` is `bastion_prod-shopify`
+there.
 
 Every other client keeps per-project servers in files Bastion has not
 measured, and does not get scoped profiles.

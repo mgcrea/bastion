@@ -3965,5 +3965,81 @@ struct WiringCheck {
       "Grok's trusted folder is read",
       ProjectFiles.trustedFolders(in: grok, table: "folders", key: "trusted", value: "true")
         == ["/Users/x/a"])
+
+    let kept = """
+      # kept
+
+      [folders."/Users/x/a"]
+      trusted = true
+      decided_at = 1
+
+      [other]
+      trusted = true
+
+      """
+    let first = GrokFolderTrust.plan(
+      existing: kept, holding: ["/Users/x/a", "/Users/x/c"], granted: [], now: 9)
+    check(
+      "an existing trust is not rewritten",
+      first.text.hasPrefix(
+        "# kept\n\n[folders.\"/Users/x/a\"]\ntrusted = true\ndecided_at = 1\n\n[other]\ntrusted = true\n"
+      ))
+    check("a new folder is granted", first.granted == ["/Users/x/c"])
+    check(
+      "the new table is the shape Grok reads",
+      ProjectFiles.trustedFolders(in: first.text, table: "folders", key: "trusted", value: "true")
+        == ["/Users/x/a", "/Users/x/c"])
+    check("another table is untouched", first.text.contains("[other]\ntrusted = true\n"))
+    let again = GrokFolderTrust.plan(
+      existing: first.text, holding: ["/Users/x/a", "/Users/x/c"], granted: first.granted, now: 10)
+    check("granting again changes nothing", again == first)
+    let refused = GrokFolderTrust.plan(
+      existing: grok, holding: ["/Users/x/a", "/Users/x/b"], granted: [], now: 9)
+    check("a refusal is not overwritten", refused.text == grok)
+    check("a refusal is not recorded as Bastion's grant", refused.granted.isEmpty)
+    let quoted = GrokFolderTrust.plan(
+      existing: nil, holding: ["/Users/x/say \"hi\""], granted: [], now: 9)
+    check(
+      "a quote in the path round-trips",
+      ProjectFiles.trustedFolders(in: quoted.text, table: "folders", key: "trusted", value: "true")
+        == ["/Users/x/say \"hi\""])
+    let edited = """
+      [folders."/Users/x/c"]
+      trusted = true
+      decided_at = 9
+      note = "mine"
+
+      """
+    let withdrawn = GrokFolderTrust.plan(
+      existing: edited, holding: [], granted: ["/Users/x/c"], now: 9)
+    check("a table the person added to is left", withdrawn.text == edited)
+    check("and it stops being Bastion's grant", withdrawn.granted.isEmpty)
+    let owned = GrokFolderTrust.plan(
+      existing: first.text, holding: ["/Users/x/a"], granted: ["/Users/x/c"], now: 9)
+    check(
+      "withdrawing a grant removes only that table",
+      !owned.text.contains("/Users/x/c") && owned.text.contains("/Users/x/a")
+        && owned.text.contains("[other]"))
+    check("the withdrawn grant leaves the ledger", owned.granted.isEmpty)
+
+    let directory = NSTemporaryDirectory() + "grok-trust-\(UUID().uuidString)"
+    try? FileManager.default.createDirectory(
+      atPath: directory, withIntermediateDirectories: true)
+    let trustFile = directory + "/trusted_folders.toml"
+    let ledger = directory + "/grok-trust.json"
+    let applied = GrokFolderTrust.apply(
+      holding: ["/r"], trustFile: trustFile, ledgerFile: ledger, now: 4)
+    let appliedAgain = GrokFolderTrust.apply(
+      holding: ["/r"], trustFile: trustFile, ledgerFile: ledger, now: 5)
+    check(
+      "applying writes one grant",
+      applied == GrokFolderTrust.Outcome(added: 1, removed: 0, unread: false))
+    check(
+      "applying again does not rewrite it",
+      appliedAgain == GrokFolderTrust.Outcome(added: 0, removed: 0, unread: false)
+        && (try? String(contentsOfFile: trustFile, encoding: .utf8))?.contains("decided_at = 4")
+          == true
+    )
+    try? FileManager.default.removeItem(atPath: directory)
   }
 }

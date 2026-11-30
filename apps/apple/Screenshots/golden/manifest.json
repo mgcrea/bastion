@@ -10,6 +10,23 @@
         "--golden",
         "apps/apple/Screenshots/golden"
       ],
+      "at" : "2026-11-30T12:54:21Z",
+      "count" : 10,
+      "cwd" : "/Users/olivier/Projects/apps/bastion",
+      "host" : "oliviermacbookpro.local",
+      "pid" : 39955,
+      "user" : "olivier"
+    },
+    {
+      "appshotVersion" : "0.38.0",
+      "argv" : [
+        "/Users/olivier/.local/bin/appshot",
+        "accept",
+        "--source",
+        "apps/apple/Screenshots/source",
+        "--golden",
+        "apps/apple/Screenshots/golden"
+      ],
       "at" : "2026-11-29T17:04:43Z",
       "count" : 10,
       "cwd" : "/Users/olivier/Projects/apps/bastion",
@@ -152,36 +169,19 @@
       "host" : "oliviermacbookpro.local",
       "pid" : 64651,
       "user" : "olivier"
-    },
-    {
-      "appshotVersion" : "0.22.0",
-      "argv" : [
-        "/Users/olivier/.local/bin/appshot",
-        "accept",
-        "--source",
-        "apps/apple/Screenshots/source",
-        "--golden",
-        "apps/apple/Screenshots/golden"
-      ],
-      "at" : "2026-10-28T21:09:53Z",
-      "count" : 7,
-      "cwd" : "/Users/olivier/Projects/apps/bastion/.claude/worktrees/recapture",
-      "host" : "oliviermacbookpro.local",
-      "pid" : 53014,
-      "user" : "olivier"
     }
   ],
   "entries" : {
     "chat~dark.png" : {
-      "bytes" : 349338,
+      "bytes" : 349503,
       "height" : 1656,
-      "sha256" : "b7b1c0b3752d999dc9e426feef2d37dd1477b2046abcd66894a42f902da188ff",
+      "sha256" : "982c36a30cb2b7a287f1edd96152ae107ed12171a81355659f67f4588e242cc7",
       "width" : 2360
     },
     "client~dark.png" : {
-      "bytes" : 399982,
+      "bytes" : 400146,
       "height" : 1656,
-      "sha256" : "e1faad9314ef9303b521d20aa9ad74e528cb09eb8c3602b3addcefbb9455f837",
+      "sha256" : "59960c79715f45a62428450dd4ecb09e9f6329f24f21c61472e2a3e4bcc71551",
       "width" : 2360
     },
     "internal-hosts~dark.png" : {
@@ -191,9 +191,9 @@
       "width" : 1520
     },
     "internal-server~dark.png" : {
-      "bytes" : 407406,
+      "bytes" : 407582,
       "height" : 1720,
-      "sha256" : "23942f22cf4413007fef02b95e4d7d58c73e201e4ffbb830707f27928970e5f1",
+      "sha256" : "0759b6aa781aedb32f37ff1667ed0731241c65434d3ab658022f04bbdc306da5",
       "width" : 2360
     },
     "licence~dark.png" : {
@@ -203,33 +203,33 @@
       "width" : 1520
     },
     "log~dark.png" : {
-      "bytes" : 603194,
+      "bytes" : 603351,
       "height" : 1656,
-      "sha256" : "30dad30e1b839c42352e7392a14d6b16bc8272a60c891e9c5e3046f5dcc054f5",
+      "sha256" : "85c565d4dff2372e3dd071811d5067249f36313d9d0121e6fdf49151bb2e8b30",
       "width" : 2360
     },
     "running~dark.png" : {
-      "bytes" : 300228,
+      "bytes" : 300404,
       "height" : 1656,
-      "sha256" : "b4f17e4e151555512575f560f4746b1e6d77e145648d36c7b68fb1ca7fca3ae0",
+      "sha256" : "031010b1643a5b77c42ae9c6209c658f426ce4f7edb0e038d76173a2861d0016",
       "width" : 2360
     },
     "server~dark.png" : {
-      "bytes" : 486775,
+      "bytes" : 486909,
       "height" : 1656,
-      "sha256" : "6ee51f0fe5546b8d67eddcf03d387e4522e6cb6ef928c22bb5afe57e517e9ae2",
+      "sha256" : "15aa567524ad1b149a30a4d165e112787000c8afcb06aac00e6d50eaa096cd9b",
       "width" : 2360
     },
     "stats~dark.png" : {
-      "bytes" : 430588,
+      "bytes" : 432280,
       "height" : 1656,
-      "sha256" : "a321a58895cf95db1e00dd6c0556250577b2f943fabef39c4391da668a31a090",
+      "sha256" : "7fb79b3fad8d03c7ba810169461886f84dc9c465a97af89e700b3b5886d3a2df",
       "width" : 2360
     },
     "workspace~dark.png" : {
-      "bytes" : 339568,
+      "bytes" : 339736,
       "height" : 1656,
-      "sha256" : "5e84d0c08d3f6836ef85a5c2a7a406d809503d3611ff858fa3b5666dd5e1fe88",
+      "sha256" : "0d611ecdbb828c6776a500dcf5bd7826c233f06fbaca0d6d73b1e8b3a905d9d5",
       "width" : 2360
     }
   },

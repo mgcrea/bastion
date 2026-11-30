@@ -66,7 +66,25 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_41_0, v1_40_1, v1_40_0, v1_39_0, v1_38_0]
+  static let releases: [Release] = [v1_42_0, v1_41_0, v1_40_1, v1_40_0, v1_39_0]
+
+  // swift-format-ignore
+  private static let v1_42_0: Release = Release(
+    version: "1.42.0",
+    date: "2026-11-30",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Grok Build trusts a folder when Bastion writes its project file.",
+            body: [
+              "A session then reads that file without a separate trust step. A folder already marked untrusted is left that way, and the grant is removed when the project file goes.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_41_0: Release = Release(
@@ -239,52 +257,6 @@ nonisolated enum Changelog {
             headline: "The embedded Node runtime is 24.22.3",
             body: [
               ", up from 24.22.1, for Node's November 2026 security release: a TLS server crash reachable from the network, several http2 stream and memory bugs, and TLS session resumption or renegotiation changing the server name, with undici, llhttp, brotli and SQLite updated. Every server Bastion downloads runs on this runtime, holding its profile's credentials. npm stays at 11.19.1.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  private static let v1_38_0: Release = Release(
-    version: "1.38.0",
-    date: "2026-11-10",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "A remote server you add yourself can sign in with OAuth.",
-            body: [
-              "Add Server's remote form has a Sign in with OAuth switch, which turns itself on when the address you type advertises an OAuth sign-in, and never overrides a choice you made. Each profile of that server then gets a Sign in button, as a catalog server's does, and Bastion keeps its tokens in the Keychain. A secret you list without marking it required is offered as the alternative to signing in. Agents can do the same with `add_custom_server` and `oauth: true`.",
-            ]),
-          Entry(
-            ordinal: 1,
-            headline: "Product Hunt is in the catalog.",
-            body: [
-              "Its profiles sign in with Product Hunt, which takes no API key in its place. With writes off, the five tools that start, submit or change a launch, or send feedback, are hidden. Product Hunt answers its discovery tools (leaderboard, search, product profiles) without an account, but in Bastion they still wait for the profile to sign in.",
-            ]),
-        ]),
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 2,
-            headline: "A server you add no longer needs a variable.",
-            body: [
-              "Add Server and `add_custom_server` refused a server with none, so a server that takes no credential, or signs in instead, had to carry a placeholder. With Sync with iCloud on, update every Mac: an earlier version sets such a server aside, and drops the sign-in switch from a server it saves again.",
-            ]),
-        ]),
-      Section(
-        name: "Fixed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 3,
-            headline: "A server that wants a sign-in says so.",
-            body: [
-              "When a remote server refuses a profile that never signed in and its answer points at an OAuth sign-in, the error now says to sign the profile in, or, for a server you added without the switch, to turn on Sign in with OAuth. It used to read like a key that had stopped working.",
             ]),
         ]),
     ])
