@@ -4,8 +4,27 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.42.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.43.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
+
+## [1.43.0] - 2026-12-02
+
+**Bastion opens the app behind a local server.** When a Mac app such as Carbone or Cadence serves MCP on this Mac and is not running, Bastion can open it when a client connects, then hand the request over once it answers.
+
+### Added
+
+- **Open the app when a client connects.** A server at a loopback address such as
+  `127.0.0.1` now offers this on its card. When nothing answers there, Bastion opens the app
+  you chose in the background, waits up to 20 seconds for its server, then sends the request.
+  Clients that list tools when a session starts, Claude Code among them, open it then. The
+  choice is kept on this Mac only and is never synced.
+- **The add-server sheet offers the same checkbox.** It is unticked, and suggests the app
+  that sent the link.
+
+### Changed
+
+- **Clearer errors when nothing answers at a loopback address.** Bastion says the app is
+  probably not open, or that it was opened and its MCP server never answered.
 
 ## [1.42.0] - 2026-11-30
 

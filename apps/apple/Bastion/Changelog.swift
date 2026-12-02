@@ -66,7 +66,42 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_42_0, v1_41_0, v1_40_1, v1_40_0, v1_39_0]
+  static let releases: [Release] = [v1_43_0, v1_42_0, v1_41_0, v1_40_1, v1_40_0]
+
+  // swift-format-ignore
+  private static let v1_43_0: Release = Release(
+    version: "1.43.0",
+    date: "2026-12-02",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Open the app when a client connects.",
+            body: [
+              "A server at a loopback address such as `127.0.0.1` now offers this on its card. When nothing answers there, Bastion opens the app you chose in the background, waits up to 20 seconds for its server, then sends the request. Clients that list tools when a session starts, Claude Code among them, open it then. The choice is kept on this Mac only and is never synced.",
+            ]),
+          Entry(
+            ordinal: 1,
+            headline: "The add-server sheet offers the same checkbox.",
+            body: [
+              "It is unticked, and suggests the app that sent the link.",
+            ]),
+        ]),
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 2,
+            headline: "Clearer errors when nothing answers at a loopback address.",
+            body: [
+              "Bastion says the app is probably not open, or that it was opened and its MCP server never answered.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_42_0: Release = Release(
@@ -188,75 +223,6 @@ nonisolated enum Changelog {
             headline: "Antigravity CLI is a client.",
             body: [
               "Configure writes Bastion's entries into `~/.gemini/config/mcp_config.json`, the file `agy mcp add` writes to, and agy connects to Bastion's URL directly with its own revocable token, the way Claude Code and Codex do. Its own `agy mcp disable` keeps working on those entries. Two things to know: any `agy mcp add`, `enable` or `disable` rewrites the file readable by every user on the Mac, token included, until Bastion next writes it; and the row is the CLI only, since nothing yet shows the Antigravity IDE reading that file.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  private static let v1_39_0: Release = Release(
-    version: "1.39.0",
-    date: "2026-11-18",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "YouTube is in the catalog.",
-            body: [
-              "Its profiles sign in with Google, and the channel chosen at consent is the one every call acts as. Uploads run as resumable background jobs and default to private, and metadata edits merge rather than overwrite. With writes off, uploading, editing, deleting, thumbnails and playlist changes are hidden, and the sign-in asks Google for read-only access.",
-            ]),
-          Entry(
-            ordinal: 1,
-            headline: "Hugging Face is in the catalog",
-            body: [
-              ", as Hugging Face's own remote server. Its profiles sign in with Hugging Face or take an access token, and search and read models, datasets, Spaces, papers and docs on the Hub. With writes off, the seven tools that create repos, write files, or run Spaces, Jobs and sandboxes (the last two billed to the account) are hidden. Which tools it lists is set per account at huggingface.co/settings/mcp.",
-            ]),
-          Entry(
-            ordinal: 2,
-            headline: "Google Search Console is in the catalog.",
-            body: [
-              "Its profiles sign in with Google, and read clicks, impressions, CTR and position by query, page, country or date, URL Inspection and sitemaps for the properties that account can see. With writes off, submitting and deleting sitemaps is hidden, and the sign-in asks for read-only access; turning writes on later needs a fresh sign-in.",
-            ]),
-          Entry(
-            ordinal: 3,
-            headline: "Bing Webmaster Tools is in the catalog.",
-            body: [
-              "A profile is your Bing Webmaster API key, which reaches every site you have verified there. With writes off, URL and sitemap submission, sitemap removal and fetch are hidden. URL submission spends the site's daily quota.",
-            ]),
-        ]),
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 4,
-            headline: "Updates come through Sparkle 2.10.1",
-            body: [
-              ", up from 2.9.6. A download whose server sends no size now shows its progress instead of an indeterminate bar, and when Bastion sits in a folder whose name has accented characters, an update no longer installs before the app has quit.",
-            ]),
-        ]),
-      Section(
-        name: "Fixed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 5,
-            headline: "UniFi Network's write switch says what it turns on",
-            body: [
-              ": device restarts, PoE power-cycles, guest access, vouchers, client blocks and raw requests. It used to list WLANs, port profiles, firewall rules and device adoption, which the server has no dedicated tools for.",
-            ]),
-        ]),
-      Section(
-        name: "Security",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 6,
-            headline: "The embedded Node runtime is 24.22.3",
-            body: [
-              ", up from 24.22.1, for Node's November 2026 security release: a TLS server crash reachable from the network, several http2 stream and memory bugs, and TLS session resumption or renegotiation changing the server name, with undici, llhttp, brotli and SQLite updated. Every server Bastion downloads runs on this runtime, holding its profile's credentials. npm stays at 11.19.1.",
             ]),
         ]),
     ])
