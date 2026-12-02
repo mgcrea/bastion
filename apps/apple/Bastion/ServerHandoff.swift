@@ -77,7 +77,11 @@ final class ServerHandoff {
   }
 
   /// Adds the server, or brings an existing one up to date, and gives `profile` the token.
-  func accept(_ request: Request, profile name: String, allowWrites: Bool) throws {
+  /// `openApp` is the app to open when a client connects and nothing answers, or nil for none,
+  /// as the sheet's checkbox left it. Kept on this Mac by `AppLaunchSettings`, apart from the
+  /// definition this replaces, so a repeat handoff changes it only when the person did.
+  func accept(_ request: Request, profile name: String, allowWrites: Bool, openApp: String?) throws
+  {
     let link = request.link
     let variable = Self.variable(for: link.id)
     let senderName = request.sender?.name ?? "another app"
@@ -109,6 +113,7 @@ final class ServerHandoff {
       Profile(
         name: name, serverID: link.id, values: existing?.values ?? [:],
         allowWrites: allowWrites, captureMode: existing?.captureMode))
+    AppLaunchSettings.set(openApp, for: link.id)
     // A connection opened with the old token would otherwise keep using it.
     Supervisor.shared.stop(profile: name, server: link.id)
     hostLog(
@@ -133,10 +138,24 @@ struct ServerHandoffSheet: View {
   @Environment(\.dismiss) private var dismiss
   @State private var profile = "local"
   @State private var allowWrites = false
+  @State private var openOnConnect = false
   @State private var error: String?
 
   private var link: BastionLink { request.link }
   private var existing: Profile? { ServerHandoff.suggestedProfile(for: link.id) }
+  /// The app already chosen for this server on this Mac, from an earlier handoff or the window.
+  private var chosenApp: String? { AppLaunchSettings.bundleID(for: link.id) }
+  /// What the checkbox would open: the app already chosen, or else the one that sent the link.
+  /// Only a suggestion, never ticked for the person: the sender is whoever opened the link,
+  /// which is not proof of which app answers at its address.
+  private var appToOpen: String? {
+    if let chosenApp { return chosenApp }
+    guard let sender = request.sender?.bundleIdentifier,
+      !BastionLink.bundleIdentifiers.contains(sender),
+      let url = URL(string: link.url), AppLaunchSettings.applies(to: url)
+    else { return nil }
+    return sender
+  }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 0) {
@@ -175,6 +194,16 @@ struct ServerHandoffSheet: View {
               Text("Off, Bastion holds back the write tools above, whatever the app allows.")
             }
           }
+          if let appToOpen {
+            Toggle(isOn: $openOnConnect) {
+              Text(
+                "Open \(AppLaunchSettings.appName(bundleID: appToOpen) ?? appToOpen) when a client connects"
+              )
+              Text(
+                "When it is not running, Bastion opens it in the background for the client. Set on this Mac only."
+              )
+            }
+          }
         }
       }
       .padding(20)
@@ -202,6 +231,7 @@ struct ServerHandoffSheet: View {
         profile = existing.name
         allowWrites = existing.allowWrites
       }
+      openOnConnect = chosenApp != nil
     }
   }
 
@@ -214,7 +244,9 @@ struct ServerHandoffSheet: View {
 
   private func add() {
     do {
-      try ServerHandoff.shared.accept(request, profile: profile, allowWrites: allowWrites)
+      try ServerHandoff.shared.accept(
+        request, profile: profile, allowWrites: allowWrites,
+        openApp: openOnConnect ? appToOpen : nil)
       dismiss()
     } catch {
       self.error = "Could not add it: \(error.localizedDescription)"

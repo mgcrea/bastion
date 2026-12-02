@@ -3125,12 +3125,101 @@ struct UnitCheck {
     syncProjection()
     serverApprovals()
     reviewFixes()
+    appLaunchLedger()
 
     print("\n\(checks - failures)/\(checks) passed")
     if failures > 0 {
       print("\(failures) failed")
       exit(1)
     }
+  }
+
+  // MARK: - Opening the app behind a loopback server
+
+  /// `AppLaunchLedger`: one launch per app, whoever asks, and no launch storm.
+  static func appLaunchLedger() {
+    print("\nAppLaunchLedger: when Bastion opens the app behind a loopback server")
+    let app = "io.example.carbone"
+    let t0 = Date(timeIntervalSince1970: 1_000_000)
+    let window = AppLaunchLedger.readyWindow
+    var ledger = AppLaunchLedger()
+
+    check(
+      "an app that is not running is opened",
+      ledger.decide(bundleID: app, now: t0, running: false, launchedAt: nil)
+        == .launch(until: t0.addingTimeInterval(window)))
+    // The second profile, or the second server the app serves, asking a moment later and
+    // before NSRunningApplication has caught up.
+    check(
+      "a second request while it opens waits for the same launch",
+      ledger.decide(bundleID: app, now: t0.addingTimeInterval(1), running: false, launchedAt: nil)
+        == .wait(until: t0.addingTimeInterval(window)))
+    check(
+      "and so does one that sees it running",
+      ledger.decide(bundleID: app, now: t0.addingTimeInterval(2), running: true, launchedAt: t0)
+        == .wait(until: t0.addingTimeInterval(window)))
+    check(
+      "another app is decided on its own",
+      ledger.decide(bundleID: "io.example.other", now: t0, running: false, launchedAt: nil)
+        == .launch(until: t0.addingTimeInterval(window)))
+
+    ledger.failed(bundleID: app, now: t0.addingTimeInterval(window))
+    let cooled = t0.addingTimeInterval(window + AppLaunchLedger.cooldown)
+    check(
+      "one that never answered is not opened again during the cooldown",
+      ledger.decide(
+        bundleID: app, now: t0.addingTimeInterval(window + 5), running: false, launchedAt: nil)
+        == .coolingDown(until: cooled))
+    check(
+      "and is, once the cooldown is over",
+      ledger.decide(bundleID: app, now: cooled, running: false, launchedAt: nil)
+        == .launch(until: cooled.addingTimeInterval(window)))
+
+    ledger.clear(bundleID: app)
+    check(
+      "running a while and not answering is not fixed by opening it",
+      ledger.decide(
+        bundleID: app, now: t0.addingTimeInterval(500), running: true,
+        launchedAt: t0.addingTimeInterval(400)) == .notAnswering)
+    check(
+      "and running with no launch date reads the same way",
+      ledger.decide(bundleID: app, now: t0.addingTimeInterval(500), running: true, launchedAt: nil)
+        == .notAnswering)
+    check(
+      "opened by the person moments ago is waited for",
+      ledger.decide(
+        bundleID: app, now: t0.addingTimeInterval(500), running: true,
+        launchedAt: t0.addingTimeInterval(495))
+        == .wait(until: t0.addingTimeInterval(495 + window)))
+    check(
+      "a wait set before the clock went back is over, not hours long",
+      {
+        var skewed = AppLaunchLedger()
+        _ = skewed.decide(bundleID: app, now: t0, running: false, launchedAt: nil)
+        // The clock now reads an hour earlier than when the launch was recorded.
+        let earlier = t0.addingTimeInterval(-3600)
+        return skewed.decide(bundleID: app, now: earlier, running: false, launchedAt: nil)
+          == .launch(until: earlier.addingTimeInterval(window))
+      }())
+    check(
+      "and so is a cooldown",
+      {
+        var skewed = AppLaunchLedger()
+        skewed.failed(bundleID: app, now: t0)
+        let earlier = t0.addingTimeInterval(-3600)
+        return skewed.decide(bundleID: app, now: earlier, running: false, launchedAt: nil)
+          == .launch(until: earlier.addingTimeInterval(window))
+      }())
+    check(
+      "once it answered, it quitting later opens it again",
+      {
+        var fresh = AppLaunchLedger()
+        _ = fresh.decide(bundleID: app, now: t0, running: false, launchedAt: nil)
+        fresh.clear(bundleID: app)
+        return fresh.decide(
+          bundleID: app, now: t0.addingTimeInterval(3), running: false, launchedAt: nil)
+          == .launch(until: t0.addingTimeInterval(3 + window))
+      }())
   }
 
   // MARK: - Reserved environment names

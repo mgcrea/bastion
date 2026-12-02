@@ -661,7 +661,15 @@ final class ServerStore {
       // The old id's install is now unreachable — nothing resolves through it —
       // so it goes with the name rather than sitting in Application Support as
       // a directory no code can name.
-      if id != original { ServerInstaller.removeInstall(id: original) }
+      if id != original {
+        ServerInstaller.removeInstall(id: original)
+        // The app to open is this server's, so it follows the name, and a
+        // server added later under the old one does not inherit it.
+        if let app = AppLaunchSettings.bundleID(for: original) {
+          AppLaunchSettings.set(app, for: id)
+          AppLaunchSettings.set(nil, for: original)
+        }
+      }
     } else {
       servers.append(made)
     }
@@ -718,6 +726,9 @@ final class ServerStore {
     servers.removeAll { $0.id == server.id }
     try save()
     try? ServerApprovalStore.shared.forget(server.id)
+    // A server added later under the same id is somebody else's choice to
+    // make, not this one's to inherit.
+    AppLaunchSettings.set(nil, for: server.id)
     hostLog("servers", .info, "removed '\(server.id)' and everything it owned")
   }
 

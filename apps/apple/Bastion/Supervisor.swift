@@ -58,6 +58,14 @@ nonisolated final class Supervisor: @unchecked Sendable {
     /// for a process. The detail is already a whole sentence, so this adds
     /// nothing to it.
     case remoteRefused(String)
+    /// Nothing accepted the connection, so the request never reached the
+    /// server. Its own case, because it is the one failure a request can be
+    /// sent again after: `RemoteInstance` opens the app behind a loopback
+    /// server on it, and retries only this.
+    case unreachable(String)
+    /// The app behind a loopback server is not running, or is and does not
+    /// answer, or could not be opened. The detail is the whole sentence.
+    case appUnavailable(String)
     case circuitOpen(profile: String, until: Date)
     case childDied(String)
     case timedOut(seconds: Int)
@@ -86,6 +94,10 @@ nonisolated final class Supervisor: @unchecked Sendable {
       case .startFailed(let detail):
         return "could not start the server: \(detail)"
       case .remoteRefused(let detail):
+        return detail
+      case .unreachable(let detail):
+        return "could not start the server: \(detail)"
+      case .appUnavailable(let detail):
         return detail
       case .circuitOpen(let profile, let until):
         let seconds = max(1, Int(until.timeIntervalSinceNow.rounded(.up)))

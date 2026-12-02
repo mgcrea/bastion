@@ -105,6 +105,10 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     /// What `Activity` was last told about upstream, so it hears only of a
     /// change rather than of every call. See `noteUpstream`.
     var upstreamFailure: String?
+    /// Bumped each time a handshake is stored, so `reachingApp` can tell
+    /// whether the session it is about to retire is still the one its request
+    /// was refused under, or a newer one another request just established.
+    var handshakeEpoch = 0
   }
 
   struct RecordedCost: Equatable {
@@ -493,6 +497,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     let issued = response.sessionID
     state.withLock {
       $0.handshake = frozen
+      $0.handshakeEpoch += 1
       if let issued { $0.session = issued }
     }
 
@@ -663,7 +668,13 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
   }
 
   private func recovering(_ frame: [String: Any], isHandshake: Bool) throws -> Response {
-    var response = try post(frame, isHandshake: isHandshake)
+    var response: Response
+    let epoch = state.withLock { $0.handshakeEpoch }
+    do {
+      response = try post(frame, isHandshake: isHandshake)
+    } catch Supervisor.SupervisorError.unreachable(let detail) {
+      response = try reachingApp(frame, isHandshake: isHandshake, detail: detail, epoch: epoch)
+    }
 
     // A 401 on an OAuth profile is the ordinary end of a token's life, not a
     // failure. Refresh and retry exactly once: twice would be a loop against a
@@ -695,6 +706,84 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
       response = try post(frame)
     }
     return response
+  }
+
+  // MARK: - The app behind a loopback server
+
+  /// A loopback server refused the connection: say so in a sentence that can
+  /// be acted on, or, when the person chose an app to open for it, open the
+  /// app and send the request again once its server answers.
+  ///
+  /// Only ever after `.unreachable`, which proves nothing was delivered, so
+  /// sending the frame again cannot run a tool twice.
+  ///
+  /// Never takes `handshakeGate` itself. A handshake lands here already holding
+  /// it, from `ensureHandshake`, and is retried in place; any other request
+  /// goes through `ensureHandshake`, which takes the gate and comes back here
+  /// as a handshake. Calling `ensureHandshake` from the first case would wait
+  /// on a gate this thread holds.
+  ///
+  /// `epoch` is the handshake the request was sent under, so a session another
+  /// request established after the app came back is not retired with it.
+  private func reachingApp(
+    _ frame: [String: Any], isHandshake: Bool, detail: String, epoch: Int
+  ) throws -> Response {
+    // A server somewhere else is nobody's app to open, and its sentence stays
+    // the one it always was.
+    guard AppLaunchSettings.applies(to: endpoint) else {
+      throw Supervisor.SupervisorError.unreachable(detail)
+    }
+    guard let bundleID = AppLaunchSettings.bundleID(for: server.id) else {
+      throw Supervisor.SupervisorError.appUnavailable(
+        "Nothing answers at \(endpoint.absoluteString). If \(server.displayName) is an app on "
+          + "this Mac, it is probably not open: open it, or turn on “Open the app when a client "
+          + "connects” for this server in Bastion.")
+    }
+
+    guard isHandshake else {
+      // Established, and the app has gone since: whatever answers next is a
+      // new process, which knows neither this session nor, perhaps, these
+      // tools. Retired as the expired-session recovery above retires them.
+      state.withLock {
+        guard $0.handshakeEpoch == epoch else { return }
+        $0.session = nil
+        $0.handshake = nil
+        $0.toolCatalog = nil
+      }
+      _ = try ensureHandshake()
+      return try post(frame)
+    }
+
+    let deadline = try AppLauncher.bringUp(
+      bundleID: bundleID, server: server, endpoint: endpoint, origin: key)
+    while true {
+      do {
+        let response = try post(frame, isHandshake: true)
+        AppLauncher.answered(bundleID: bundleID)
+        return response
+      } catch Supervisor.SupervisorError.unreachable {
+        try AppLauncher.check(bundleID: bundleID)
+        guard Date() < deadline else {
+          AppLauncher.gaveUp(bundleID: bundleID)
+          let name = AppLaunchSettings.appName(bundleID: bundleID) ?? server.displayName
+          throw Supervisor.SupervisorError.appUnavailable(
+            "\(name) did not answer at \(endpoint.absoluteString) within "
+              + "\(Int(AppLaunchLedger.readyWindow))s of being opened. Check that its MCP server "
+              + "is switched on in its settings.")
+        }
+        Thread.sleep(forTimeInterval: 0.25)
+      } catch let error as Supervisor.SupervisorError {
+        // It answered over HTTP, if only to refuse: the app is up, and the
+        // refusal is the client's to read. Anything else (this instance
+        // stopped, a refused redirect, a preflight) says nothing about the
+        // app, and leaves the ledger, and any cooldown in it, as it was.
+        switch error {
+        case .remoteRefused, .timedOut: AppLauncher.answered(bundleID: bundleID)
+        default: break
+        }
+        throw error
+      }
+    }
   }
 
   /// One request, sent and waited for on this thread.
@@ -756,6 +845,13 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
         defer {
           outcome.withLock { $0 = result }
           semaphore.signal()
+        }
+        // A refused connection kept apart from every other failure: it is the
+        // one that proves the request was never delivered, so the one
+        // `reachingApp` may open an app on and send again.
+        if let error = error as? URLError, error.code == .cannotConnectToHost {
+          result = .failure(Supervisor.SupervisorError.unreachable(error.localizedDescription))
+          return
         }
         if let error {
           result = .failure(Supervisor.SupervisorError.startFailed(error.localizedDescription))

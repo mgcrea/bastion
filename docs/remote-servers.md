@@ -95,6 +95,42 @@ server cannot aim Bastion at an internal name by naming it in a challenge.
 `make remote-check` asserts this as a pure function of a URL: no app, no
 network.
 
+## An app on this Mac, opened when a client connects
+
+A loopback server is usually a Mac app serving its own MCP endpoint (Carbone,
+Cadence), and it answers only while the app runs. On such a server's card,
+**Open the app when a client connects** names the app to open when nothing
+accepts the connection. The `bastion://add-server` sheet offers the same
+checkbox, unticked, with the app that sent the link as the suggestion: the
+sender is whoever opened the link, not proof of what serves the port.
+
+- **What triggers it.** A refused connection (`URLError.cannotConnectToHost`)
+  to a loopback literal, and nothing else. A refused connection proves the
+  request was never delivered, so it is the one failure sent again; a timeout
+  or a dropped connection is not. Bastion reaches upstream on the first
+  `initialize` or `server/discover`, so clients that list tools as a session
+  starts, Claude Code among them, open the app then, not at the first tool
+  call.
+- **Readiness.** The app is opened in the background, not activated and not
+  hidden, and the request is retried every 250 ms until the server answers,
+  up to 20 s. The open itself is not waited for: `NSWorkspace` reports it when
+  the app finishes launching, which can be later than its server answers. An
+  established session the app dropped is retired with its tool catalog, as an
+  expired session is, and handshaken again against the new process.
+- **One launch per app.** `AppLaunchLedger` is keyed by bundle id across every
+  profile and server, so concurrent requests share one launch. An app that
+  failed to open, or opened and never answered, is not opened again for 60 s;
+  one running for longer than the window and not answering is reported as
+  such, because opening it again cannot fix a server switched off in its
+  settings.
+- **On this Mac only.** The choice is kept in this Mac's defaults
+  (`openAppOnConnect`), never in the server's synced definition, so it cannot
+  reach another Mac past the approval a custom server waits for there, and a
+  repeat handoff leaves it alone. Bastion never quits the app.
+
+`make unit` asserts the ledger. The launch itself was checked by hand against
+a throwaway app bundle serving a loopback port.
+
 ## The write gate, and what it cannot promise
 
 `writeGate` is an environment variable, and a remote server has no environment.

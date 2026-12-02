@@ -753,7 +753,7 @@ audit: app remote-check ## Assert the listener is loopback-only and refuses fore
 # none, and `audit-listener.sh` only ever sends the parser well-formed requests.
 # Malformed input against a parser that runs BEFORE authentication is exactly
 # the case worth having, and it needs no app at all.
-unit: ## Assert the translation, the parser, call capture, the audit chain, the tool-cost estimate, the usage rollup and the tool facade, with no app and no network
+unit: ## Assert the translation, the parser, call capture, the audit chain, the tool-cost estimate, the usage rollup, the tool facade and the app launch ledger, with no app and no network
 	@mkdir -p apps/apple/.build
 	@swiftc -O -o apps/apple/.build/unit-check \
 		apps/apple/Bastion/Dialect.swift \
@@ -783,6 +783,7 @@ unit: ## Assert the translation, the parser, call capture, the audit chain, the 
 		apps/apple/Bastion/SyncProjection.swift \
 		apps/apple/Bastion/ServerApprovals.swift \
 		apps/apple/Bastion/ChildLifecycle.swift \
+		apps/apple/Bastion/AppLaunchLedger.swift \
 		scripts/unit-check.swift
 	@apps/apple/.build/unit-check
 

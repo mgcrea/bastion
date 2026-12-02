@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// One installed server: where its code is, which profiles exist for it, and
 /// what each of those profiles still needs before it can start.
@@ -377,6 +378,11 @@ struct ServerDetail: View {
         .font(.caption)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
+
+        // Only where an app on this Mac can be what answers.
+        if AppLaunchSettings.applies(to: endpoint) {
+          OpenAppOnConnect(server: server)
+        }
 
         HStack(spacing: 8) {
           if server.origin == .custom {
@@ -1153,6 +1159,86 @@ struct ServerDetail: View {
   let one = names.count == 1
   return " \(list) \(one ? "loads" : "load") schemas on demand and "
     + "\(one ? "gets" : "get") the real list."
+}
+
+/// "Open the app when a client connects", on a loopback server's card.
+///
+/// Its own view so the choice is read once per server rather than on every
+/// redraw of the pane, and so the card does not grow the state for it. Stored
+/// by `AppLaunchSettings`, on this Mac only.
+private struct OpenAppOnConnect: View {
+  let server: BastionServer
+  @State private var bundleID: String?
+  @State private var problem: String?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Toggle(
+        isOn: Binding(
+          get: { bundleID != nil },
+          set: { on in on ? choose() : save(nil) })
+      ) {
+        Text("Open the app when a client connects")
+        Text(
+          "When nothing answers at this address, Bastion opens the app in the background and "
+            + "waits up to \(Int(AppLaunchSettings.readyWindow))s for it. Clients that list "
+            + "tools as a session starts, Claude Code among them, will open it then. Set on "
+            + "this Mac only.")
+      }
+      if let bundleID {
+        HStack(spacing: 6) {
+          if let icon = AppIcon.image(bundleID: bundleID) {
+            Image(nsImage: icon).resizable().frame(width: 16, height: 16)
+          }
+          Text(
+            AppLaunchSettings.appName(bundleID: bundleID)
+              ?? "\(bundleID), which is not installed on this Mac")
+          Spacer()
+          Button("Change…") { choose() }
+            .buttonStyle(.borderless)
+            .font(.caption)
+        }
+        .font(.callout)
+        .padding(.leading, 20)
+      }
+      if let problem {
+        Text(problem).font(.caption).foregroundStyle(.red)
+      }
+    }
+    .task(id: server.id) {
+      bundleID = AppLaunchSettings.bundleID(for: server.id)
+      problem = nil
+    }
+    // A handoff can change the choice while this card is on screen.
+    .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
+      let stored = AppLaunchSettings.bundleID(for: server.id)
+      if stored != bundleID { bundleID = stored }
+    }
+  }
+
+  private func choose() {
+    problem = nil
+    let panel = NSOpenPanel()
+    panel.canChooseFiles = true
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    panel.allowedContentTypes = [.applicationBundle]
+    panel.directoryURL = URL(fileURLWithPath: "/Applications")
+    panel.prompt = "Choose"
+    panel.message = "Choose the app that serves \(server.displayName)."
+    guard panel.runModal() == .OK, let url = panel.url else { return }
+    guard let id = Bundle(url: url)?.bundleIdentifier else {
+      problem = "\(url.lastPathComponent) has no bundle identifier, so Bastion cannot open it."
+      return
+    }
+    save(id)
+  }
+
+  private func save(_ id: String?) {
+    AppLaunchSettings.set(id, for: server.id)
+    bundleID = id
+    problem = nil
+  }
 }
 
 private struct ProfileRow: View {
