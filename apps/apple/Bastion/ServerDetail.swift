@@ -1161,7 +1161,7 @@ struct ServerDetail: View {
     + "\(one ? "gets" : "get") the real list."
 }
 
-/// "Open the app when a client connects", on a loopback server's card.
+/// "Open the app when a client needs it", on a loopback server's card.
 ///
 /// Its own view so the choice is read once per server rather than on every
 /// redraw of the pane, and so the card does not grow the state for it. Stored
@@ -1178,12 +1178,13 @@ private struct OpenAppOnConnect: View {
           get: { bundleID != nil },
           set: { on in on ? choose() : save(nil) })
       ) {
-        Text("Open the app when a client connects")
+        Text("Open the app when a client needs it")
         Text(
-          "When nothing answers at this address, Bastion opens the app in the background and "
-            + "waits up to \(Int(AppLaunchSettings.readyWindow))s for it. Clients that list "
-            + "tools as a session starts, Claude Code among them, will open it then. Set on "
-            + "this Mac only.")
+          "When a client calls one of its tools and nothing answers at this address, Bastion "
+            + "opens the app in the background and waits up to "
+            + "\(Int(AppLaunchSettings.readyWindow))s for it. A client connecting or listing "
+            + "tools is answered from what the app offered when it last ran, so only the first "
+            + "connection opens it. Set on this Mac only.")
       }
       if let bundleID {
         HStack(spacing: 6) {

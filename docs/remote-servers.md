@@ -95,11 +95,11 @@ server cannot aim Bastion at an internal name by naming it in a challenge.
 `make remote-check` asserts this as a pure function of a URL: no app, no
 network.
 
-## An app on this Mac, opened when a client connects
+## An app on this Mac, opened when a client needs it
 
 A loopback server is usually a Mac app serving its own MCP endpoint (Carbone,
 Cadence), and it answers only while the app runs. On such a server's card,
-**Open the app when a client connects** names the app to open when nothing
+**Open the app when a client needs it** names the app to open when nothing
 accepts the connection. The `bastion://add-server` sheet offers the same
 checkbox, unticked, with the app that sent the link as the suggestion: the
 sender is whoever opened the link, not proof of what serves the port.
@@ -107,10 +107,48 @@ sender is whoever opened the link, not proof of what serves the port.
 - **What triggers it.** A refused connection (`URLError.cannotConnectToHost`)
   to a loopback literal, and nothing else. A refused connection proves the
   request was never delivered, so it is the one failure sent again; a timeout
-  or a dropped connection is not. Bastion reaches upstream on the first
-  `initialize` or `server/discover`, so clients that list tools as a session
-  starts, Claude Code among them, open the app then, not at the first tool
-  call.
+  or a dropped connection is not.
+- **What does not: connecting and listing.** Every client asks every server it
+  knows for its handshake and lists when a session starts (Claude Code sends
+  `server/discover` or `initialize`, then `tools/list`, to all of them, and its
+  `ToolSearch` then searches those lists without telling Bastion). Opening the
+  app for that opened every app at once. So after each live handshake Bastion
+  saves what the app offers (`AppCatalogCopy`, in `app-catalogs.json` in its
+  Application Support folder, per profile, never synced): the `initialize`
+  result and every list the handshake declares, every page as one, plus the
+  lists it declared and answered `-32601` to. A list that fails, or stops at
+  the page limit, is left out and the rest saved; the optional
+  `resources/templates/list` failing at all counts as not implemented. Each
+  whole list a client then gets live (no `cursor`, no `nextCursor`) replaces
+  that list in the copy when it differs, so the copy follows what the app
+  offers once it has restored its windows, not only what it said the moment
+  its server first answered. While nothing accepts a
+  connection at the address (`LoopbackProbe`, a bare TCP connect), the copy
+  answers `initialize`, `server/discover`, `ping`, list requests without a
+  `cursor` (an undeclared list is `-32601`) and the facade's
+  `bastion_search_tools` and `bastion_describe_tool`, gated for writes like a
+  live list, as well as a `bastion_call_tool` or `bastion_call_write_tool` the
+  facade refuses (an unknown name, the wrong dispatcher). Only for a request
+  with an id, and only the client's own era's handshake. Anything else opens
+  the app: a `tools/call`, a facade call it lets through, `resources/read`,
+  `prompts/get`, a paged list. Describing a real tool starts opening the app
+  without waiting, since a call nearly always follows. The probe runs first
+  and the stamp is checked only when it finds the app closed, so a running
+  app costs each request a dictionary lookup and a loopback connect.
+- **When the copy is not used.** With no copy yet, so the first connection
+  after the option is set opens the app once. When its stamp no longer
+  matches: the bundle id, the endpoint, or the app's `CFBundleShortVersionString`
+  or `CFBundleVersion`, read from its `Info.plist` on disk each time (through
+  `Bundle(url:)` the dictionary is cached for the life of the process and an
+  update goes unseen). Never for Check or Capabilities (`ServerCheck.client`),
+  which exist to say whether the app answers. And never into
+  `RemoteInstance`'s session state: the copy only builds replies, so a call
+  after it handshakes for real and the write gate judges the live list.
+  Finding the app closed retires the live session it held. A list that changes
+  without a version bump and is not listed again while the app runs is served
+  as it was; `resources/list` for an app whose resources are its open
+  documents describes the windows it last had open. Modern clients re-list
+  every 60 s (`ttlMs`), so they see the live list soon after a call opens it.
 - **Readiness.** The app is opened in the background, not activated and not
   hidden, and the request is retried every 250 ms until the server answers,
   up to 20 s. The open itself is not waited for: `NSWorkspace` reports it when
@@ -128,8 +166,22 @@ sender is whoever opened the link, not proof of what serves the port.
   reach another Mac past the approval a custom server waits for there, and a
   repeat handoff leaves it alone. Bastion never quits the app.
 
-`make unit` asserts the ledger. The launch itself was checked by hand against
-a throwaway app bundle serving a loopback port.
+`make unit` asserts the ledger, the copy's own rules (which requests it may
+answer and what it answers, live updates, its stamp, reading `Info.plist`) and
+the probe; the routing in `RemoteInstance.handle` around them is checked by
+hand only. The launch path has no automated check; it was verified by hand on
+2026-12-02 against a throwaway app bundle (an `Info.plist` with a version, and
+a shell script running a small Python MCP server on a free loopback port, its
+tool list in two pages),
+added to the Debug build's `servers.json` and `profiles.json` and driven with
+`curl` through the Debug build on its own `-gatewayPort`. Register the bundle
+with `lsregister -f` from inside the git-ignored `apps/apple/.build/`:
+LaunchServices does not index a bundle under `/tmp`, so
+`urlForApplication(withBundleIdentifier:)` returns nil and Bastion reports the
+app as not installed. A script-executable bundle never tells `NSWorkspace` it
+finished launching, which is why the open is not waited for. Back up the Debug
+build's two JSON files and its defaults first, and `lsregister -u` the bundle
+afterwards.
 
 ## The write gate, and what it cannot promise
 
@@ -350,8 +402,10 @@ written down so it is decided rather than inherited.
 | `make audit`             | The five listener rules — for **both** listeners, since the callback added a second one — plus that the app's entitlements are exactly the four iCloud sync needs and the project sets none. `URLSession` and the OAuth flow need none of them. It also fails if a third listener ever appears, rather than vouching for two and ignoring it.                                                                                                       |
 | `make builtin`           | That no tool returns a secret, tokens included.                                                                                                                                                                                                                                                                                                                                                                                                     |
 
-A local fake server is deliberately **not** part of this. It would have to live
-on `127.0.0.1`, which `RemoteEndpoint` refuses by design and must go on
-refusing; adding a bypass so a test could pass would delete the property under
-test. The coverage is split instead: pure functions locally, the real path
-against a real server.
+A local fake server is deliberately **not** part of `make remote-live-check`.
+A typed `127.0.0.1` would be accepted, through the loopback exception above,
+but it skips what that check exists to prove: https, the DNS pre-flight and the
+address check on a host somewhere else. Those paths only run against a real
+server, so the coverage is split: pure functions locally, the real path against
+a real server. A loopback fake is the right tool for what only loopback
+servers do, such as opening the app behind one.
