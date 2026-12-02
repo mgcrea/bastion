@@ -109,6 +109,9 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     /// whether the session it is about to retire is still the one its request
     /// was refused under, or a newer one another request just established.
     var handshakeEpoch = 0
+    /// Whether the last request a saved copy could have answered was answered from it, so the
+    /// log says when that starts rather than on every request.
+    var answeringFromCopy = false
   }
 
   struct RecordedCost: Equatable {
@@ -194,6 +197,25 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
       Activity.shared.called(id: id, client: client, reported: reported, counts: counts)
     }
 
+    // Never for Bastion's own callers, which budget and report over the real list. Computed
+    // before the era translation below, which answers the handshake from the copy too.
+    let params = frame["params"] as? [String: Any]
+    let facadeApplies =
+      liveLazyTools && !ToolFacade.clientDefersSchemas(client)
+      && client != ServerCheck.client && ToolFacade.handles(method: method, params: params)
+    var modern = false
+    if case .modern = era { modern = true }
+    // What the app last said about itself, when it is closed and this request only asks what it
+    // offers. Every client asks every server that when a session starts, and opening each app to
+    // answer it is what this is for. See `AppCatalogCopy`. Every facade call too: a search, a
+    // description, and a call the facade refuses (a name it does not know, the wrong
+    // dispatcher) are answered from it; a call it lets through goes on to open the app.
+    let savedCopy =
+      client != ServerCheck.client && clientID != nil
+        && ((facadeApplies && method == "tools/call")
+          || AppCatalogCopy.mayAnswer(method: method, params: params, modern: modern))
+      ? copyWhileAppIsClosed() : nil
+
     // Era translation is identical to the child case, and for the identical
     // reason: whatever the client speaks, upstream took exactly one handshake
     // and every client is answered from it.
@@ -202,7 +224,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
         guard let clientID else {
           throw Supervisor.SupervisorError.malformedRequest("server/discover without id")
         }
-        let handshake = try ensureHandshake()
+        let handshake = try savedCopy?.handshake ?? ensureHandshake()
         return try encode([
           "jsonrpc": "2.0", "id": clientID,
           "result": Dialect.discoverResult(fromHandshake: handshake, serverID: server.id),
@@ -220,7 +242,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
         guard let clientID else {
           throw Supervisor.SupervisorError.malformedRequest("initialize without id")
         }
-        let handshake = try ensureHandshake()
+        let handshake = try savedCopy?.handshake ?? ensureHandshake()
         return try encode(["jsonrpc": "2.0", "id": clientID, "result": handshake])
       }
       if method == "notifications/initialized" { return nil }
@@ -238,12 +260,19 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     /// What the catalogue would have weighed, so the saving can be measured
     /// against what actually went out rather than forecast from a stored figure.
     var facadeListedBytes = 0
-    if liveLazyTools, !ToolFacade.clientDefersSchemas(client),
-      client != ServerCheck.client,
-      ToolFacade.handles(method: method, params: frame["params"] as? [String: Any])
-    {
-      _ = try ensureHandshake()
-      let catalog = try facadeCatalog()
+    if facadeApplies {
+      let catalog: [[String: Any]]
+      if let savedCopy {
+        // Searched and described from the copy, the app left closed. Gated as the live list
+        // is, and kept out of this instance's state, which is the live session's alone.
+        catalog = WriteGate.visibleTools(
+          in: savedCopy.tools, declared: server.writeTools,
+          annotated: WriteGate.annotatedWriteTools(in: savedCopy.tools),
+          allowWrites: profile.allowWrites)
+      } else {
+        _ = try ensureHandshake()
+        catalog = try facadeCatalog()
+      }
       let writeTools = WriteGate.knownWriteTools(declared: server.writeTools, in: catalog)
       // The floor, and only on `tools/list`, exactly as in
       // `Supervisor.Instance.facadeOutcome` — a listing the declarations would
@@ -275,6 +304,18 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
           if method == "tools/list" {
             facadeListedBytes = ToolFacade.listingBytes(catalog)
           }
+          // Describing a real tool is the step before calling it, nearly always: start opening
+          // the app now, so the call that follows waits less, or not at all. Not waited for,
+          // and a failure is the call's to report.
+          if savedCopy != nil, let name = params?["name"] as? String,
+            name == ToolFacade.describeName,
+            let wanted = (params?["arguments"] as? [String: Any])?["name"] as? String,
+            ToolFacade.describe(catalog: catalog, name: wanted) != nil,
+            let bundleID = AppLaunchSettings.bundleID(for: server.id)
+          {
+            _ = try? AppLauncher.bringUp(
+              bundleID: bundleID, server: server, endpoint: endpoint, origin: key)
+          }
         case .rewrite(let params): frame["params"] = params
         case .passThrough: break
         }
@@ -303,6 +344,17 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
           profile: profile.name, server: server.id, facade: facadeListedBytes - encoded.count)
       }
       return encoded
+    }
+
+    if let savedCopy, let clientID,
+      let reply = reply(from: savedCopy, method: method, params: params, id: clientID)
+    {
+      if let logID {
+        hostCallResult(
+          logID, CallCapture.result(reply, mode: liveCapture, secretKeys: secretKeys),
+          failed: CallCapture.isFailure(reply))
+      }
+      return try encode(reply)
     }
 
     _ = try ensureHandshake()
@@ -358,6 +410,15 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
         failed: CallCapture.isFailure(object))
     }
 
+    // A whole list, as the app answers it now: what the copy for a closed app should say.
+    // The copy taken at the handshake is the app at its emptiest, before it restored its
+    // windows or finished starting, and clients re-list every minute while it runs.
+    if params?["cursor"] == nil, let result = object["result"] as? [String: Any],
+      result["nextCursor"] == nil
+    {
+      updateSavedCopy(method: method, result: result)
+    }
+
     // The upstream id is Bastion's own only for the handshake; for a relayed
     // request it is the client's, sent as-is and returned as-is.
     return try encode(filteredForWriteGate(object, method: method))
@@ -382,36 +443,15 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     defer { catalogGate.signal() }
     if let held = state.withLock({ $0.toolCatalog })?.value { return held }
 
-    var collected: [[String: Any]] = []
-    var cursor: String?
-    var pages = 0
-    repeat {
-      var params: [String: Any] = [:]
-      if let cursor { params["cursor"] = cursor }
-      let request: [String: Any] = [
-        "jsonrpc": "2.0", "id": "bastion-catalog-\(pages)", "method": "tools/list",
-        "params": params,
-      ]
-      guard let object = try postRecovering(request).jsonRPC(),
-        let payload = object["result"] as? [String: Any],
-        let entries = payload["tools"] as? [[String: Any]]
-      else {
-        throw Supervisor.SupervisorError.startFailed("the server would not list its tools")
-      }
-      collected += entries
-      cursor = payload["nextCursor"] as? String
-      pages += 1
-    } while cursor != nil && pages < Self.catalogPageLimit
-
-    if cursor != nil {
-      hostLog(
-        key, .error,
-        "stopped listing tools after \(pages) pages — the server keeps asking for another")
+    guard let listed = try walk("tools/list", send: { try self.postRecovering($0) }),
+      let catalog = listed["tools"] as? [[String: Any]]
+    else {
+      throw Supervisor.SupervisorError.startFailed("the server would not list its tools")
     }
-    let catalog = collected
     let frozen = SendableJSON(catalog)
     state.withLock { $0.toolCatalog = frozen }
     hostLog(key, .info, "catalog: \(catalog.count) tool(s) behind the facade")
+    if listed["nextCursor"] == nil { updateSavedCopy(method: "tools/list", result: listed) }
     return catalog
   }
 
@@ -457,6 +497,176 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
       }
     }
     return visible
+  }
+
+  // MARK: - The saved copy, for an app that is closed
+
+  /// The saved copy of what the app behind this server offers, when nothing answers at its
+  /// address now. Nil otherwise, including whenever the app is up: a running app always answers
+  /// for itself.
+  ///
+  /// Finding it closed also retires whatever session this instance held with it: the next
+  /// request that needs the app opens it and handshakes again, which is what the session
+  /// recovery in `reachingApp` would have done had the request gone out and been refused.
+  private func copyWhileAppIsClosed() -> AppCatalogCopy? {
+    // Cheapest first: a running app, the usual case, costs a dictionary lookup and a connect,
+    // and the app's Info.plist is read only once it is found closed.
+    guard AppLaunchSettings.applies(to: endpoint),
+      let bundleID = AppLaunchSettings.bundleID(for: server.id),
+      let copy = AppCatalogCopies.saved(for: key)
+    else { return nil }
+    let epoch = state.withLock { $0.handshakeEpoch }
+    guard !LoopbackProbe.accepts(endpoint) else {
+      state.withLock { $0.answeringFromCopy = false }
+      return nil
+    }
+    guard AppCatalogCopies.isCurrent(copy, bundleID: bundleID, endpoint: endpoint) else {
+      return nil
+    }
+    let started = state.withLock { current -> Bool in
+      // A session another request established since the probe is that request's.
+      if current.handshakeEpoch == epoch {
+        current.session = nil
+        current.handshake = nil
+        current.toolCatalog = nil
+        current.annotatedWriteTools = []
+      }
+      let already = current.answeringFromCopy
+      current.answeringFromCopy = true
+      return !already
+    }
+    if started {
+      hostLog(
+        key, .info,
+        "\(AppLaunchSettings.appName(bundleID: bundleID) ?? server.displayName) is not "
+          + "running: answering what it offers from what it said on "
+          + "\(copy.savedAt.formatted(date: .abbreviated, time: .shortened)), and opening it "
+          + "for the first call")
+    }
+    return copy
+  }
+
+  /// The reply a saved copy gives to `method`, or nil when the app has to answer it.
+  private func reply(
+    from copy: AppCatalogCopy, method: String, params: [String: Any]?, id: Any
+  ) -> [String: Any]? {
+    switch copy.answer(method: method, params: params) {
+    case .miss: return nil
+    case .methodNotFound:
+      return ["jsonrpc": "2.0", "id": id, "error": Dialect.methodNotFoundError(method)]
+    case .result(let result):
+      // Through the same gate as a live list, its annotations used and not kept: what this
+      // instance learns about the server comes from the server.
+      return WriteGate.filter(
+        ["jsonrpc": "2.0", "id": id, "result": result], method: method,
+        declared: server.writeTools, annotated: [], allowWrites: profile.allowWrites
+      ).response
+    }
+  }
+
+  /// Saves what the app offers now, after a live handshake, so the next client to connect
+  /// while it is closed is answered without opening it. Every list the handshake declares,
+  /// every page, sent outside the recovery path: the app answering is the premise, and a request
+  /// failing here opens nothing. A list that fails is left out, and the rest saved: asked for
+  /// while the app is closed, that one list opens it. The optional templates list answered with
+  /// any error is taken as not implemented, which is what a server means by it.
+  ///
+  /// Off the request's thread. It waits on nothing the request needs.
+  private func refreshSavedCopy(handshake: [String: Any]) {
+    guard AppLaunchSettings.applies(to: endpoint),
+      let bundleID = AppLaunchSettings.bundleID(for: server.id)
+    else { return }
+    let frozen = SendableJSON(handshake)
+    DispatchQueue.global(qos: .utility).async { [self] in
+      guard let stamp = AppCatalogCopies.stamp(bundleID: bundleID, endpoint: endpoint) else {
+        return
+      }
+      var lists: [String: [String: Any]] = [:]
+      var unimplemented: Set<String> = []
+      for method in AppCatalogCopy.declaredLists(in: frozen.value) {
+        do {
+          if let result = try walk(method, send: { try self.post($0) }) {
+            // Cut short at the page limit: not the whole list, so not served as one.
+            if result["nextCursor"] == nil { lists[method] = result }
+          } else {
+            unimplemented.insert(method)
+          }
+        } catch {
+          if method == "resources/templates/list" {
+            unimplemented.insert(method)
+          } else {
+            hostLog(
+              key, .info,
+              "left \(method) out of the saved copy: \(error.localizedDescription)")
+          }
+        }
+      }
+      AppCatalogCopies.save(
+        AppCatalogCopy(
+          serverID: server.id, stamp: stamp, savedAt: Date(), handshake: frozen.value,
+          lists: lists, unimplemented: unimplemented),
+        for: key)
+    }
+  }
+
+  /// A whole list the app just answered live, put in its saved copy, which then says what the
+  /// app offers now rather than what it offered at the handshake. Only into a copy already
+  /// saved, and for a list its handshake declares.
+  private func updateSavedCopy(method: String, result: [String: Any]) {
+    guard AppCatalogCopy.lists[method] != nil, AppLaunchSettings.applies(to: endpoint),
+      AppLaunchSettings.bundleID(for: server.id) != nil
+    else { return }
+    AppCatalogCopies.update(key: key, method: method, result: result)
+  }
+
+  /// Every page of a list method, as one result with `nextCursor` dropped, or kept when the
+  /// walk stopped at the page limit with more to come. Nil when the server
+  /// answers `-32601`: it declared the capability and does not have this list, which the
+  /// optional `resources/templates/list` is allowed to do.
+  private func walk(_ method: String, send: ([String: Any]) throws -> Response) throws
+    -> [String: Any]?
+  {
+    guard let field = AppCatalogCopy.lists[method]?.field else {
+      throw Supervisor.SupervisorError.malformedRequest("\(method) is not a list")
+    }
+    var first: [String: Any]?
+    var collected: [[String: Any]] = []
+    var cursor: String?
+    var pages = 0
+    repeat {
+      var params: [String: Any] = [:]
+      if let cursor { params["cursor"] = cursor }
+      let request: [String: Any] = [
+        "jsonrpc": "2.0", "id": "bastion-catalog-\(pages)", "method": method, "params": params,
+      ]
+      guard let object = try send(request).jsonRPC() else {
+        throw Supervisor.SupervisorError.startFailed("the server did not answer \(method)")
+      }
+      if pages == 0, let error = object["error"] as? [String: Any],
+        error["code"] as? Int == Dialect.methodNotFound
+      {
+        return nil
+      }
+      guard let payload = object["result"] as? [String: Any],
+        let entries = payload[field] as? [[String: Any]]
+      else {
+        throw Supervisor.SupervisorError.startFailed("the server would not answer \(method)")
+      }
+      if first == nil { first = payload }
+      collected += entries
+      cursor = payload["nextCursor"] as? String
+      pages += 1
+    } while cursor != nil && pages < Self.catalogPageLimit
+
+    if cursor != nil {
+      hostLog(
+        key, .error,
+        "stopped at \(method) page \(pages): the server keeps asking for another")
+    }
+    var whole = first ?? [:]
+    whole[field] = collected
+    whole["nextCursor"] = cursor
+    return whole
   }
 
   // MARK: - The handshake, once
@@ -521,6 +731,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     // a server that does not want it answers 202 or 405 and neither is a
     // reason to fail a handshake that already succeeded.
     _ = try? post(["jsonrpc": "2.0", "method": "notifications/initialized"])
+    refreshSavedCopy(handshake: result)
     return result
   }
 
@@ -737,7 +948,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
       throw Supervisor.SupervisorError.appUnavailable(
         "Nothing answers at \(endpoint.absoluteString). If \(server.displayName) is an app on "
           + "this Mac, it is probably not open: open it, or turn on “Open the app when a client "
-          + "connects” for this server in Bastion.")
+          + "needs it” for this server in Bastion.")
     }
 
     guard isHandshake else {

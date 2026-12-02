@@ -121,7 +121,7 @@ and a paused state with its two buttons. "This build cannot reach iCloud." is a 
 ## Checking it
 
 - `make unit`: the merge, the projections and the approvals, with no app.
-- `BASTION_PORT=8799 make sync-check`: the Debug build end to end against a JSON file standing in for
+- `BASTION_PORT=<a free port> make sync-check`: the Debug build end to end against a JSON file standing in for
   iCloud (`-syncCloudFile <path>`, Debug builds only). Arrival, sending, a rename either way round,
   a removal, a retired catalog id, an unreadable key, a newer Bastion's key, an unknown epoch, an
   idle relaunch, a deleted store file and an emptied cloud. It backs up and restores Debug's

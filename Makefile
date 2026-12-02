@@ -753,7 +753,7 @@ audit: app remote-check ## Assert the listener is loopback-only and refuses fore
 # none, and `audit-listener.sh` only ever sends the parser well-formed requests.
 # Malformed input against a parser that runs BEFORE authentication is exactly
 # the case worth having, and it needs no app at all.
-unit: ## Assert the translation, the parser, call capture, the audit chain, the tool-cost estimate, the usage rollup, the tool facade and the app launch ledger, with no app and no network
+unit: ## Assert the translation, the parser, call capture, the audit chain, the tool-cost estimate, the usage rollup, the tool facade, the app launch ledger and the saved copy of a closed app, with no app and no network
 	@mkdir -p apps/apple/.build
 	@swiftc -O -o apps/apple/.build/unit-check \
 		apps/apple/Bastion/Dialect.swift \
@@ -784,6 +784,7 @@ unit: ## Assert the translation, the parser, call capture, the audit chain, the 
 		apps/apple/Bastion/ServerApprovals.swift \
 		apps/apple/Bastion/ChildLifecycle.swift \
 		apps/apple/Bastion/AppLaunchLedger.swift \
+		apps/apple/Bastion/AppCatalogCopy.swift \
 		scripts/unit-check.swift
 	@apps/apple/.build/unit-check
 
@@ -802,10 +803,10 @@ remote-check: ## Assert where a remote server may live, the SSE collapse, the wr
 
 # The other half, against REAL remote servers and a running build.
 #
-# A local fake would have to live on 127.0.0.1, which `RemoteEndpoint` refuses
-# by design and must go on refusing -- so rather than add a bypass that would
-# delete the property under test, this points at two real endpoints, neither
-# needing a credential. mcp.stripe.com answers an unauthenticated `initialize`
+# A local fake would live on 127.0.0.1, which only the loopback exception lets
+# through, and which skips https, the DNS pre-flight and the address check this
+# exists to prove -- so this points at two real endpoints, neither needing a
+# credential. mcp.stripe.com answers an unauthenticated `initialize`
 # with 401, which exercises DNS pre-flight, https, the POST, the profile's
 # headers, the status mapping and the sentence a client is left holding.
 # docs.mcp.cloudflare.com answers unauthenticated, so the same path is driven

@@ -3126,12 +3126,186 @@ struct UnitCheck {
     serverApprovals()
     reviewFixes()
     appLaunchLedger()
+    appCatalogCopy()
 
     print("\n\(checks - failures)/\(checks) passed")
     if failures > 0 {
       print("\(failures) failed")
       exit(1)
     }
+  }
+
+  // MARK: - What a closed app offers
+
+  /// `AppCatalogCopy`: which requests a saved copy answers for a closed app, and which open it.
+  static func appCatalogCopy() {
+    print("\nAppCatalogCopy: answering for an app that is closed")
+    let stamp = AppCatalogCopy.Stamp(
+      bundleID: "io.example.carbone", endpoint: "http://127.0.0.1:8851/mcp", version: "1.2",
+      build: "42")
+    let copy = AppCatalogCopy(
+      serverID: "carbone", stamp: stamp, savedAt: Date(timeIntervalSince1970: 1_000_000),
+      handshake: [
+        "protocolVersion": "2025-06-18",
+        "capabilities": ["tools": [:], "resources": [:]],
+        "serverInfo": ["name": "carbone", "version": "1.2"],
+      ],
+      lists: [
+        "tools/list": ["tools": [["name": "a"], ["name": "b"]]],
+        "resources/list": ["resources": []],
+      ],
+      unimplemented: ["resources/templates/list"])
+
+    check(
+      "a legacy initialize, a modern discover and ping may be answered from it",
+      AppCatalogCopy.mayAnswer(method: "initialize", params: nil, modern: false)
+        && AppCatalogCopy.mayAnswer(method: "server/discover", params: nil, modern: true)
+        && AppCatalogCopy.mayAnswer(method: "ping", params: nil, modern: true))
+    check(
+      "but not the other era's handshake, which the copy would not be asked for",
+      !AppCatalogCopy.mayAnswer(method: "initialize", params: nil, modern: true)
+        && !AppCatalogCopy.mayAnswer(method: "server/discover", params: nil, modern: false))
+    check(
+      "a call, a read and a prompt may not",
+      !["tools/call", "resources/read", "prompts/get", "completion/complete"].contains {
+        AppCatalogCopy.mayAnswer(method: $0, params: nil, modern: false)
+      })
+    check(
+      "notifications/initialized is Bastion's own to answer, not the copy's",
+      !AppCatalogCopy.mayAnswer(method: "notifications/initialized", params: nil, modern: false))
+    check(
+      "every list and ping it may answer, it does answer, never sending them to the app",
+      ["tools/list", "resources/list", "resources/templates/list", "prompts/list", "ping"]
+        .allSatisfy { method in
+          guard AppCatalogCopy.mayAnswer(method: method, params: nil, modern: true) else {
+            return false
+          }
+          if case .miss = copy.answer(method: method, params: nil) { return false }
+          return true
+        })
+    check(
+      "a list asking for a later page goes to the app",
+      !AppCatalogCopy.mayAnswer(method: "tools/list", params: ["cursor": "2"], modern: true)
+        && {
+          if case .miss = copy.answer(method: "tools/list", params: ["cursor": "2"]) {
+            true
+          } else {
+            false
+          }
+        }())
+    check(
+      "the whole tool list is answered",
+      {
+        guard case .result(let result) = copy.answer(method: "tools/list", params: [:]) else {
+          return false
+        }
+        return (result["tools"] as? [[String: Any]])?.count == 2 && result["nextCursor"] == nil
+      }())
+    check(
+      "a list the handshake does not declare is method not found, not a reason to open the app",
+      {
+        if case .methodNotFound = copy.answer(method: "prompts/list", params: nil) {
+          true
+        } else {
+          false
+        }
+      }())
+    check(
+      "and so is a declared one the app answered -32601 to",
+      {
+        if case .methodNotFound = copy.answer(method: "resources/templates/list", params: nil) {
+          true
+        } else {
+          false
+        }
+      }())
+    check(
+      "a declared list the copy does not hold goes to the app",
+      {
+        let without = AppCatalogCopy(
+          serverID: "carbone", stamp: stamp, savedAt: copy.savedAt, handshake: copy.handshake,
+          lists: [:], unimplemented: [])
+        if case .miss = without.answer(method: "tools/list", params: nil) { return true }
+        return false
+      }())
+    check(
+      "the lists worth saving are the declared ones",
+      AppCatalogCopy.declaredLists(in: copy.handshake)
+        == ["resources/list", "resources/templates/list", "tools/list"])
+    check(
+      "it survives a round trip through its file",
+      {
+        let data = try? JSONSerialization.data(withJSONObject: copy.json)
+        guard let data,
+          let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+          let back = AppCatalogCopy(json: object)
+        else { return false }
+        return back.stamp == stamp && back.tools.count == 2
+          && back.unimplemented == ["resources/templates/list"] && back.serverID == "carbone"
+      }())
+    check(
+      "a live list replaces the saved one",
+      copy.replacing("tools/list", with: ["tools": [["name": "c"]]])?.tools.count == 1)
+    check(
+      "the same list again changes nothing, so nothing is written",
+      copy.replacing("tools/list", with: ["tools": [["name": "a"], ["name": "b"]]]) == nil)
+    check(
+      "and neither does a page, or a list the handshake does not declare",
+      copy.replacing("tools/list", with: ["tools": [], "nextCursor": "2"]) == nil
+        && copy.replacing("prompts/list", with: ["prompts": []]) == nil)
+    check(
+      "another build of the app is another stamp",
+      stamp
+        != AppCatalogCopy.Stamp(
+          bundleID: stamp.bundleID, endpoint: stamp.endpoint, version: "1.2", build: "43"))
+    check(
+      "and another address is too",
+      stamp
+        != AppCatalogCopy.Stamp(
+          bundleID: stamp.bundleID, endpoint: "http://127.0.0.1:8852/mcp", version: "1.2",
+          build: "42"))
+    check(
+      "the version is read from the app's Info.plist as it is on disk",
+      {
+        let app = FileManager.default.temporaryDirectory
+          .appendingPathComponent("unit-\(UUID().uuidString).app")
+        let contents = app.appendingPathComponent("Contents")
+        defer { try? FileManager.default.removeItem(at: app) }
+        func write(_ build: String) {
+          try? FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+          let plist: [String: Any] = [
+            "CFBundleShortVersionString": "1.2", "CFBundleVersion": build,
+          ]
+          let data = try? PropertyListSerialization.data(
+            fromPropertyList: plist, format: .xml, options: 0)
+          try? data?.write(to: contents.appendingPathComponent("Info.plist"))
+        }
+        write("42")
+        let before = AppCatalogCopy.versions(ofAppAt: app)
+        write("43")
+        let after = AppCatalogCopy.versions(ofAppAt: app)
+        return before?.build == "42" && after?.build == "43"
+          && AppCatalogCopy.versions(ofAppAt: app.appendingPathComponent("missing")) == nil
+      }())
+
+    // The probe, against a loopback port this check holds and then lets go.
+    var address = sockaddr_in()
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = inet_addr("127.0.0.1")
+    address.sin_port = 0
+    let listener = socket(AF_INET, SOCK_STREAM, 0)
+    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let bound = withUnsafeMutablePointer(to: &address) {
+      $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+        bind(listener, $0, length) == 0 && listen(listener, 4) == 0
+          && getsockname(listener, $0, &length) == 0
+      }
+    }
+    let port = Int(UInt16(bigEndian: address.sin_port))
+    let url = URL(string: "http://127.0.0.1:\(port)/mcp")!
+    check("the probe finds a server listening", bound && LoopbackProbe.accepts(url))
+    close(listener)
+    check("and finds nothing once it has gone", !LoopbackProbe.accepts(url))
   }
 
   // MARK: - Opening the app behind a loopback server

@@ -2,7 +2,7 @@ import AppKit
 import os
 
 /// Which app serves each loopback server, for the ones the person asked Bastion to open when a
-/// client connects. Server id → bundle id.
+/// client needs it. Server id → bundle id.
 ///
 /// Kept on this Mac only, in its defaults, and never part of the server's definition, which
 /// iCloud syncs. A definition that named an app would open it on every Mac it reached, past the
@@ -26,6 +26,9 @@ nonisolated enum AppLaunchSettings {
 
   static func set(_ bundleID: String?, for serverID: String) {
     var updated = all
+    // What another app said about itself, or this one under a name the server has given up,
+    // describes nothing this server now serves.
+    if updated[serverID] != bundleID { AppCatalogCopies.forget(serverID: serverID) }
     updated[serverID] = bundleID
     if updated.isEmpty {
       UserDefaults.standard.removeObject(forKey: defaultsKey)
@@ -50,7 +53,122 @@ nonisolated enum AppLaunchSettings {
   }
 }
 
-/// Opens the app behind a loopback server when a client connects and it is not running.
+/// The saved `AppCatalogCopy` of each profile whose server has an app to open, in
+/// `app-catalogs.json`. A cache, kept on this Mac only and never synced, like the choice of app
+/// it serves: a file that cannot be read is started again from empty, since everything in it is
+/// learned again the next time each app answers.
+///
+/// Keyed by profile (`<profile>/<server>`), since what a server lists can depend on whose
+/// credential asked.
+nonisolated enum AppCatalogCopies {
+  private static var fileURL: URL {
+    AppSupport.directory.appendingPathComponent("app-catalogs.json")
+  }
+  /// Read from disk once, then kept here and written through.
+  private static let copies = OSAllocatedUnfairLock<[String: AppCatalogCopy]?>(initialState: nil)
+
+  /// The copy saved for `key`, current or not: `isCurrent` says, and costs a read of the app's
+  /// `Info.plist`, so it is asked only once the app is found closed.
+  static func saved(for key: String) -> AppCatalogCopy? {
+    copies.withLock { loaded(&$0)[key] }
+  }
+
+  /// Whether `copy` still describes the app chosen for its server, at `endpoint`, at the
+  /// version now installed. False when the app is gone.
+  static func isCurrent(_ copy: AppCatalogCopy, bundleID: String, endpoint: URL) -> Bool {
+    stamp(bundleID: bundleID, endpoint: endpoint) == copy.stamp
+  }
+
+  static func save(_ copy: AppCatalogCopy, for key: String) {
+    copies.withLock {
+      var all = loaded(&$0)
+      all[key] = copy
+      $0 = all
+      write(all)
+    }
+  }
+
+  /// One list of `key`'s copy, as the app answered it live. Written only when it changed:
+  /// clients re-list every minute, and nearly always get the same answer.
+  static func update(key: String, method: String, result: [String: Any]) {
+    let frozen = SendableJSON(result)
+    copies.withLock {
+      var all = loaded(&$0)
+      guard let copy = all[key], let updated = copy.replacing(method, with: frozen.value) else {
+        return
+      }
+      all[key] = updated
+      $0 = all
+      write(all)
+    }
+  }
+
+  /// Every profile's copy for `serverID`.
+  static func forget(serverID: String) {
+    copies.withLock {
+      var all = loaded(&$0)
+      let before = all.count
+      all = all.filter { $0.value.serverID != serverID }
+      $0 = all
+      if all.count != before { write(all) }
+    }
+  }
+
+  /// What `bundleID` is now: where it is installed decides which `Info.plist` is read. Nil when
+  /// it is not installed, which no copy answers for.
+  static func stamp(bundleID: String, endpoint: URL) -> AppCatalogCopy.Stamp? {
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID),
+      let versions = AppCatalogCopy.versions(ofAppAt: url)
+    else { return nil }
+    return AppCatalogCopy.Stamp(
+      bundleID: bundleID, endpoint: endpoint.absoluteString, version: versions.version,
+      build: versions.build)
+  }
+
+  private static func loaded(_ cached: inout [String: AppCatalogCopy]?) -> [String: AppCatalogCopy]
+  {
+    if let cached { return cached }
+    var read: [String: AppCatalogCopy] = [:]
+    if let data = try? Data(contentsOf: fileURL),
+      let object = try? JSONSerialization.jsonObject(with: data) as? [String: [String: Any]]
+    {
+      for (key, entry) in object {
+        // A server whose app is no longer chosen, or a profile since removed, leaves its copy
+        // behind; the first is dropped here, the second costs a few kilobytes.
+        guard let copy = AppCatalogCopy(json: entry),
+          AppLaunchSettings.bundleID(for: copy.serverID) != nil
+        else { continue }
+        read[key] = copy
+      }
+    }
+    cached = read
+    return read
+  }
+
+  /// Encoded and written on `writer`, never under the lock a request thread waits on to read a
+  /// copy. Queued while still holding it, so the writes land in the order the changes were made.
+  private static let writer = DispatchQueue(label: "io.mgcrea.bastion.app-catalogs")
+
+  private static func write(_ all: [String: AppCatalogCopy]) {
+    writer.async {
+      let object = all.mapValues(\.json)
+      guard JSONSerialization.isValidJSONObject(object),
+        let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+      else { return }
+      AppSupport.ensureDirectory()
+      do {
+        try data.write(to: fileURL, options: .atomic)
+        try? FileManager.default.setAttributes(
+          [.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
+      } catch {
+        hostLog(
+          "servers", .error, "could not save app-catalogs.json: \(error.localizedDescription)")
+      }
+    }
+  }
+}
+
+/// Opens the app behind a loopback server when a client needs it and it is not running.
 ///
 /// Called from `RemoteInstance` on the connection's own thread, which then polls the endpoint
 /// until the deadline `bringUp` returns, as every upstream request there blocks. The open itself
@@ -140,7 +258,7 @@ nonisolated enum AppLauncher {
     configuration.addsToRecentItems = false
 
     hostLog(
-      origin, .info, "opening \(name) (\(bundleID)): a client connected and it was not running")
+      origin, .info, "opening \(name) (\(bundleID)): a client needs it and it was not running")
     NSWorkspace.shared.openApplication(at: url, configuration: configuration) { _, error in
       guard let error else { return }
       let message = "Bastion could not open \(name): \(error.localizedDescription)"

@@ -77,7 +77,7 @@ final class ServerHandoff {
   }
 
   /// Adds the server, or brings an existing one up to date, and gives `profile` the token.
-  /// `openApp` is the app to open when a client connects and nothing answers, or nil for none,
+  /// `openApp` is the app to open when a client needs it and nothing answers, or nil for none,
   /// as the sheet's checkbox left it. Kept on this Mac by `AppLaunchSettings`, apart from the
   /// definition this replaces, so a repeat handoff changes it only when the person did.
   func accept(_ request: Request, profile name: String, allowWrites: Bool, openApp: String?) throws
@@ -197,7 +197,7 @@ struct ServerHandoffSheet: View {
           if let appToOpen {
             Toggle(isOn: $openOnConnect) {
               Text(
-                "Open \(AppLaunchSettings.appName(bundleID: appToOpen) ?? appToOpen) when a client connects"
+                "Open \(AppLaunchSettings.appName(bundleID: appToOpen) ?? appToOpen) when a client needs it"
               )
               Text(
                 "When it is not running, Bastion opens it in the background for the client. Set on this Mac only."
