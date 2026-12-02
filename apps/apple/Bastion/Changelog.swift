@@ -66,7 +66,36 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_43_0, v1_42_0, v1_41_0, v1_40_1, v1_40_0]
+  static let releases: [Release] = [v1_44_0, v1_43_0, v1_42_0, v1_41_0, v1_40_1]
+
+  // swift-format-ignore
+  private static let v1_44_0: Release = Release(
+    version: "1.44.0",
+    date: "2026-12-02",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Saved catalogs for local Mac apps.",
+            body: [
+              "Bastion saves each profile’s tool, resource, and prompt lists after the app answers. Clients can connect, browse the saved lists, and search for tools while the app is closed. Bastion keeps the copy on this Mac and refreshes it when the app answers again.",
+            ]),
+        ]),
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 1,
+            headline: "Open the app when a client needs it.",
+            body: [
+              "A tool call, resource read, or prompt request opens the app in the background. Describing a tool can start the app early so the call waits less. The app still opens on the first connection if Bastion needs a fresh copy, such as after the app updates.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_43_0: Release = Release(
@@ -205,24 +234,6 @@ nonisolated enum Changelog {
             headline: "Client setup uses swift-mcp-kit's configuration tools.",
             body: [
               "When Bastion updates Codex, it still preserves comments and formatting outside its own entries.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  private static let v1_40_0: Release = Release(
-    version: "1.40.0",
-    date: "2026-11-27",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Antigravity CLI is a client.",
-            body: [
-              "Configure writes Bastion's entries into `~/.gemini/config/mcp_config.json`, the file `agy mcp add` writes to, and agy connects to Bastion's URL directly with its own revocable token, the way Claude Code and Codex do. Its own `agy mcp disable` keeps working on those entries. Two things to know: any `agy mcp add`, `enable` or `disable` rewrites the file readable by every user on the Mac, token included, until Bastion next writes it; and the row is the CLI only, since nothing yet shows the Antigravity IDE reading that file.",
             ]),
         ]),
     ])

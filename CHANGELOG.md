@@ -4,8 +4,26 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.43.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.44.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
+
+## [1.44.0] - 2026-12-02
+
+**Browse tools while their apps are closed.** Bastion remembers what a local Mac app last offered so clients can connect and list its tools while it stays closed. A tool call opens the app in the background.
+
+### Added
+
+- **Saved catalogs for local Mac apps.** Bastion saves each profile’s tool, resource, and
+  prompt lists after the app answers. Clients can connect, browse the saved lists, and search
+  for tools while the app is closed. Bastion keeps the copy on this Mac and refreshes it
+  when the app answers again.
+
+### Changed
+
+- **Open the app when a client needs it.** A tool call, resource read, or prompt request
+  opens the app in the background. Describing a tool can start the app early so the call
+  waits less. The app still opens on the first connection if Bastion needs a fresh copy,
+  such as after the app updates.
 
 ## [1.43.0] - 2026-12-02
 
