@@ -490,19 +490,24 @@ enum BuiltinTools {
       required: ["name"], mutates: true),
 
     Declaration(
-      "update_skill", title: "Link a skill into folders",
-      "Set the skills folders one skill is linked into, by target id as list_skills shows them "
-        + "('shared', 'claude-code', ...). Replaces the current set; an empty list unlinks it "
-        + "everywhere. A skill scoped to a workspace, or from a source with folders, is linked "
-        + "only there, whatever this says.",
+      "update_skill", title: "Link skills into folders",
+      "Set the skills folders skills are linked into, by target id as list_skills shows them "
+        + "('shared', 'claude-code', ...). Without an id, sets the default every skill follows "
+        + "unless it overrides it. With an id, sets that skill's override: an empty list "
+        + "unlinks it everywhere, and follow_default drops the override instead. "
+        + "A skill scoped to a workspace, or from a source with folders, is linked only there, "
+        + "whatever this says.",
       properties: [
-        "id": schema("string", "The skill id, e.g. 'global:reply-as-olivier'."),
+        "id": schema(
+          "string", "Optional. The skill id, e.g. 'global:reply-as-olivier'. Absent: the default."),
         "targets": [
           "type": "array", "items": ["type": "string"],
-          "description": "Target ids. Replaces the current list.",
+          "description": "Target ids, replacing the current list.",
         ],
+        "follow_default": schema(
+          "boolean", "Optional, with an id: drop its override and follow the default."),
       ],
-      required: ["id", "targets"], mutates: true),
+      mutates: true),
 
     Declaration(
       "upsert_skill_source", title: "Add a skill source",
@@ -511,7 +516,7 @@ enum BuiltinTools {
         + "scoped to a workspace only when every repository that workspace reaches already "
         + "links it (the smallest such workspace), and then gets its missing .agents/skills "
         + "half. Links in repositories Bastion did not make are left alone and reported, never "
-        + "removed. Nothing else is linked until update_skill or upsert_workspace says so. "
+        + "removed. Every other skill follows the default folders (see update_skill). "
         + "Adding a folder that is already a source changes nothing but its folders, when "
         + "given; one inside a source, or containing one, is refused.",
       properties: [
@@ -1110,6 +1115,7 @@ enum BuiltinTools {
   private static func listSkills() -> Any {
     let store = SkillStore.shared
     let workspaces = WorkspaceStore.shared.workspaces
+    let following = Set(store.followingIDs())
     let skills = store.catalog.map { skill -> [String: Any] in
       var row: [String: Any] = [
         "id": skill.id,
@@ -1118,6 +1124,7 @@ enum BuiltinTools {
         "path": skill.path,
         "description_characters": skill.description.count,
         "targets": store.targets(of: skill.id),
+        "follows_default": following.contains(skill.id) && !store.overrides(skill.id),
         "workspaces": workspaces.filter { $0.skills.contains(skill.id) }.map(\.name),
       ]
       if let source = store.sources.first(where: { $0.name == skill.source }),
@@ -1155,8 +1162,8 @@ enum BuiltinTools {
       return row
     }
     return [
-      "skills": skills, "targets": targets, "repositories": repositories,
-      "linking": SkillStore.reconciles,
+      "default": store.defaultTargets.sorted(), "skills": skills, "targets": targets,
+      "repositories": repositories, "linking": SkillStore.reconciles,
     ]
   }
 
@@ -1178,12 +1185,46 @@ enum BuiltinTools {
   }
 
   private static func updateSkill(_ arguments: [String: Any]) throws -> Any {
-    let id = try string(arguments, "id")
-    guard let targets = arguments["targets"] as? [String] else {
+    let store = SkillStore.shared
+    // Strict, because a call that loses its id changes the default, which
+    // moves every skill: a misspelt or mistyped key is refused, not dropped.
+    let allowed: Set<String> = ["id", "targets", "follow_default"]
+    if let unknown = arguments.keys.sorted().first(where: { !allowed.contains($0) }) {
+      throw ToolError.badArgument(name: unknown, expected: "one of id, targets, follow_default")
+    }
+    if let given = arguments["id"], !(given is String) {
+      throw ToolError.badArgument(name: "id", expected: "a skill id string")
+    }
+    if let given = arguments["targets"], !(given is [String]) {
       throw ToolError.badArgument(name: "targets", expected: "an array of target ids")
     }
-    try SkillStore.shared.setTargets(id, Set(targets))
-    var result: [String: Any] = ["id": id, "targets": SkillStore.shared.targets(of: id)]
+    if let given = arguments["follow_default"], !(given is Bool) {
+      throw ToolError.badArgument(name: "follow_default", expected: "a boolean")
+    }
+    let id = arguments["id"] as? String
+    let targets = arguments["targets"] as? [String]
+    let reset = arguments["follow_default"] as? Bool == true
+    if reset, id == nil || targets != nil {
+      throw ToolError.badArgument(
+        name: "follow_default", expected: "true with an id and no targets")
+    }
+    guard targets != nil || reset else {
+      throw ToolError.badArgument(
+        name: "targets", expected: "an array of target ids, or follow_default with an id")
+    }
+    var result: [String: Any]
+    if let id {
+      try store.setTargets(id, reset ? nil : targets.map(Set.init))
+      result = [
+        "id": id, "targets": store.targets(of: id), "follows_default": !store.overrides(id),
+      ]
+    } else {
+      guard let targets else {
+        throw ToolError.badArgument(name: "targets", expected: "an array of target ids")
+      }
+      try store.setDefault(Set(targets))
+      result = ["default": store.defaultTargets.sorted()]
+    }
     if !SkillStore.reconciles {
       result["note"] =
         "Linking is off in this build; the change is saved but nothing on disk changed."

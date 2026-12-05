@@ -64,6 +64,7 @@ struct SkillsPane: View {
 
       if !store.catalog.isEmpty {
         Section {
+          defaultRow
           ForEach(store.catalog) { skill in skillRow(skill) }
         } header: {
           Text("Skills")
@@ -163,23 +164,58 @@ struct SkillsPane: View {
     }
   }
 
+  /// The folders every skill follows unless it has folders of its own.
+  private var defaultRow: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      Text("Link skills into").font(.headline)
+      HStack(spacing: 16) {
+        ForEach(store.targets) { target in
+          Toggle(
+            target.label,
+            isOn: Binding(
+              get: { store.isDefault(target.id) },
+              set: { on in perform { try store.setDefault(target: target.id, on: on) } })
+          )
+          .toggleStyle(.checkbox)
+        }
+      }
+      Text(
+        "Every skill below is linked into these folders, except a source's with folders of its "
+          + "own and a skill with its own choice, set from its menu."
+      )
+      .font(.caption).foregroundStyle(.secondary)
+      .fixedSize(horizontal: false, vertical: true)
+    }
+  }
+
   private func skillRow(_ skill: Skill) -> some View {
     let scopes = WorkspaceStore.shared.workspaces.filter { $0.skills.contains(skill.id) }.map(
       \.name)
     let folders = store.sources.first { $0.name == skill.source }?.folders ?? []
+    let follows = folders.isEmpty && scopes.isEmpty
     return VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text(skill.name).font(.body.monospaced())
         Text(skill.source).font(.caption).foregroundStyle(.secondary)
+        if follows, skill.isValid, store.overrides(skill.id) {
+          Text(customLabel(skill.id))
+            .font(.caption).foregroundStyle(.secondary)
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(.quaternary, in: Capsule())
+            .help("Linked into its own folders rather than the default")
+        }
         Spacer()
-        Text("\(skill.description.count) characters")
-          .font(.caption).foregroundStyle(.secondary)
+        // A warning is a nudge, not a fault: it would be one line per skill,
+        // and most long descriptions carry it, so it sits behind an icon.
+        if !skill.warnings.isEmpty {
+          Image(systemName: "exclamationmark.triangle")
+            .foregroundStyle(.orange)
+            .help(skill.warnings.joined(separator: "\n"))
+        }
+        if follows, skill.isValid { overrideMenu(skill) }
       }
       ForEach(skill.problems, id: \.self) { problem in
         Text(problem).font(.caption).foregroundStyle(.red)
-      }
-      ForEach(skill.warnings, id: \.self) { warning in
-        Text(warning).font(.caption).foregroundStyle(.orange)
       }
       if !folders.isEmpty {
         Text("Linked only into the repositories of " + Self.folderList(folders) + ".")
@@ -195,23 +231,38 @@ struct SkillsPane: View {
           Button("Show Workspace") { MainWindowController.show(.workspace(first)) }
             .controlSize(.small)
         }
-      } else if skill.isValid {
-        HStack(spacing: 16) {
-          ForEach(store.targets) { target in
-            Toggle(
-              target.label,
-              isOn: Binding(
-                get: { store.isOn(skill.id, target.id) },
-                set: { on in perform { try store.set(skill.id, target: target.id, on: on) } })
-            )
-            .toggleStyle(.checkbox)
-          }
-        }
-        if store.targets(of: skill.id).isEmpty {
-          Text("Not linked anywhere.").font(.caption).foregroundStyle(.secondary)
-        }
       }
     }
+  }
+
+  /// "Custom" with the folders it names, or "Off" for a skill linked nowhere.
+  private func customLabel(_ id: String) -> String {
+    let ids = store.targets(of: id)
+    guard !ids.isEmpty else { return "Off" }
+    let labels = store.targets.filter { ids.contains($0.id) }.map(\.label)
+    return labels.isEmpty ? "Custom" : labels.joined(separator: ", ")
+  }
+
+  private func overrideMenu(_ skill: Skill) -> some View {
+    Menu {
+      Button("Use Default") { perform { try store.setTargets(skill.id, nil) } }
+        .disabled(!store.overrides(skill.id))
+      Divider()
+      ForEach(store.targets) { target in
+        Toggle(
+          target.label,
+          isOn: Binding(
+            get: { store.isOn(skill.id, target.id) },
+            set: { on in perform { try store.set(skill.id, target: target.id, on: on) } }))
+      }
+      Divider()
+      Button("Don't Link") { perform { try store.setTargets(skill.id, []) } }
+        .disabled(store.targets(of: skill.id).isEmpty)
+    } label: {
+      Image(systemName: "ellipsis.circle")
+    }
+    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+    .help("Link this skill into folders of its own")
   }
 
   private func targetSection(_ target: SkillTarget) -> some View {

@@ -41,6 +41,10 @@ struct SkillsCheck {
 
     targetsDeduplicateThroughSymlinks()
     sourceFoldersRoundTrip()
+    defaultAndOverrides()
+    migrationLinksTheSame()
+    aFreshFolderIsAdopted()
+    aSyncedSourceKeepsItsPlace()
     anInvalidSkillIsLeftLinked()
     anExportLeavesHiddenFilesBehind()
     planLinksWhatIsMissingAndNothingElse()
@@ -505,6 +509,109 @@ struct SkillsCheck {
       try? JSONDecoder().decode(SkillSource.self, from: $0)
     }
     check("folders survive a round trip", again == scoped)
+  }
+
+  static func defaultAndOverrides() {
+    print("the default")
+    let both: Set<String> = ["claude-code", "shared"]
+    let effective = SkillLinks.effective(
+      ids: ["g:a", "g:b", "g:c"], overrides: ["g:b": ["grok"], "g:c": []], default: both)
+    check("a skill with no override follows the default", effective["g:a"] == both)
+    check("an override replaces the default", effective["g:b"] == ["grok"])
+    check("an empty override is a skill switched off", effective["g:c"] == [])
+    check(
+      "an override equal to the default is none", SkillLinks.override(both, default: both) == nil)
+    check(
+      "anything else is kept as an override",
+      SkillLinks.override(["shared"], default: both) == ["shared"])
+    check("off is kept even when the default is empty", SkillLinks.override([], default: []) == [])
+    check(
+      "a new default prunes overrides equal to it, but not off",
+      SkillLinks.pruned(["g:a": both, "g:b": [], "g:c": ["grok"]], default: both)
+        == ["g:b": [], "g:c": ["grok"]])
+    check("no skill id can be the default's", !SkillLinks.defaultChoiceID.contains(":"))
+  }
+
+  static func migrationLinksTheSame() {
+    print("migrating to the default")
+    let three: Set<String> = ["claude-code", "grok", "shared"]
+    let choices: [String: Set<String>] = [
+      "g:a": three, "g:b": three, "g:c": three, "g:d": ["claude-code"], "x:scoped": ["shared"],
+    ]
+    let eligible: Set<String> = ["g:a", "g:b", "g:c", "g:d", "g:off"]
+    let (migratedDefault, overrides) = SkillLinks.migrated(choices: choices, eligible: eligible)
+    let fallback = migratedDefault ?? []
+    check("the default is the set most skills were linked into", fallback == three)
+    let before = eligible.reduce(into: [String: Set<String>]()) { $0[$1] = choices[$1] ?? [] }
+    let after = SkillLinks.effective(ids: Array(eligible), overrides: overrides, default: fallback)
+    check("every skill is linked exactly as before", after == before)
+    check(
+      "only the skills linked otherwise override it",
+      Set(overrides.keys) == ["g:d", "g:off", "x:scoped"])
+    check("a skill that had no choice stays off", overrides["g:off"] == [])
+    check("a scoped skill's choice is kept as it was", overrides["x:scoped"] == ["shared"])
+    let tie = SkillLinks.migrated(
+      choices: ["g:a": ["shared"], "g:b": ["grok"]], eligible: ["g:a", "g:b"])
+    let again = SkillLinks.migrated(
+      choices: ["g:b": ["grok"], "g:a": ["shared"]], eligible: ["g:b", "g:a"])
+    check("a tie is broken the same way on every Mac", tie.default == again.default)
+    let none = SkillLinks.migrated(choices: [:], eligible: ["g:a"])
+    check(
+      "no choices: no default yet, and nothing kept", none.default == nil && none.overrides.isEmpty)
+    // Two Macs, one missing a source: the same synced choices, other catalogs.
+    let here = SkillLinks.migrated(choices: choices, eligible: eligible)
+    let there = SkillLinks.migrated(choices: choices, eligible: ["g:a"])
+    check("Macs with different catalogs agree on the default", here.default == there.default)
+    check(
+      "and on every synced choice they keep",
+      here.overrides.filter { choices[$0.key] != nil }
+        == there.overrides.filter { choices[$0.key] != nil })
+  }
+
+  static func aFreshFolderIsAdopted() {
+    print("a folder seen for the first time")
+    let fallback: Set<String> = ["claude-code"]
+    let followers = ["g:a", "g:b", "g:c"]
+    let most = SkillLinks.adopting(
+      seeded: ["g:a": ["grok"], "g:b": ["grok"]], overrides: [:], default: fallback,
+      followers: followers)
+    check(
+      "holding most of the followers, it joins the default",
+      most.default == ["claude-code", "grok"])
+    check("and needs no override", most.overrides.isEmpty)
+    let few = SkillLinks.adopting(
+      seeded: ["g:a": ["grok"]], overrides: [:], default: fallback, followers: followers)
+    check("holding a few, it stays out of the default", few.default == fallback)
+    check("and each skill there keeps its link", few.overrides == ["g:a": ["claude-code", "grok"]])
+    let custom = SkillLinks.adopting(
+      seeded: ["g:x": ["grok"], "g:a": ["grok"], "g:b": ["grok"]], overrides: ["g:x": ["shared"]],
+      default: fallback, followers: followers)
+    check(
+      "an override keeps its folders and gains the link",
+      custom.overrides["g:x"] == ["shared", "grok"])
+  }
+
+  static func aSyncedSourceKeepsItsPlace() {
+    print("a source arriving from another Mac")
+    func source(_ name: String) -> SkillSource {
+      SkillSource(name: name, path: "/s/" + name, kind: .collection)
+    }
+    let order = ["global", "commands", "apps", "bastion"]
+    // As a first sync delivers them: ids sorted, after the order.
+    var sources: [SkillSource] = []
+    for name in order.sorted() {
+      sources = SkillLinks.inserting(source(name), into: sources, order: order)
+    }
+    check("a first sync ends in the agreed order", sources.map(\.name) == order)
+    let late = SkillLinks.inserting(
+      source("cupertino"), into: sources,
+      order: ["global", "cupertino", "commands", "apps", "bastion"])
+    check(
+      "a source added later goes where the order puts it",
+      late.map(\.name) == ["global", "cupertino", "commands", "apps", "bastion"])
+    check(
+      "one the order does not name goes last",
+      SkillLinks.inserting(source("extra"), into: sources, order: order).last?.name == "extra")
   }
 
   static func planLinksWhatIsMissingAndNothingElse() {

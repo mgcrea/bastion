@@ -17,7 +17,23 @@ final class SkillStore {
   /// selection read as empty, a reconcile would unlink every skill Bastion
   /// made. See `StoreFile`.
   private(set) var unreadable: StoreFile.Unreadable?
+  /// Per-skill overrides of `defaultTargets`: a skill with none follows the
+  /// default, and an empty set is a skill switched off.
   private(set) var choices: [String: Set<String>] = [:]
+  /// The skills folders every skill of a source without folders is linked
+  /// into, unless it overrides them.
+  private(set) var defaultTargets: Set<String> = []
+  /// Whether a default has been set at all: by a migration of choices, by a
+  /// folder ticked here, by a folder adopted, or by another Mac. Until then
+  /// none is synced, so a Mac that never linked a skill cannot push an empty
+  /// default that unlinks every skill on the others.
+  private var defaultKnown = false
+  /// Set while the choices read from disk predate the default: migrated once
+  /// the catalog is known, and written by the next save.
+  private var needsDefault = false
+  /// The source order last applied from another Mac, so a source arriving
+  /// after it is put in its place (`SkillLinks.inserting`).
+  private var agreedOrder: [String] = []
   /// Repository target id → the link names Bastion made or adopted there.
   /// Only these are Bastion's to relink or remove in a repository, and its
   /// keys are also the repositories to look in again after a folder leaves a
@@ -50,23 +66,34 @@ final class SkillStore {
   struct Selection: Codable, Equatable {
     struct Choice: Codable, Equatable { var targets: [String] }
     var choices: [String: Choice] = [:]
+    /// Nil until a default is set (`SkillStore.defaultKnown`).
+    var defaultTargets: [String]?
+    /// True once `choices` holds overrides of the default. Absent in a file
+    /// written before 1.46, whose choices are migrated.
+    var overrides: Bool?
     var repositoryLinks: [String: [String]] = [:]
     var knownTargets: [String]?
 
     init(
-      choices: [String: Choice] = [:], repositoryLinks: [String: [String]] = [:],
-      knownTargets: [String]? = nil
+      choices: [String: Choice] = [:], defaultTargets: [String]? = nil, overrides: Bool? = nil,
+      repositoryLinks: [String: [String]] = [:], knownTargets: [String]? = nil
     ) {
       self.choices = choices
+      self.defaultTargets = defaultTargets
+      self.overrides = overrides
       self.repositoryLinks = repositoryLinks
       self.knownTargets = knownTargets
     }
 
-    private enum CodingKeys: String, CodingKey { case choices, repositoryLinks, knownTargets }
+    private enum CodingKeys: String, CodingKey {
+      case choices, defaultTargets, overrides, repositoryLinks, knownTargets
+    }
 
     init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
       choices = try container.decodeIfPresent([String: Choice].self, forKey: .choices) ?? [:]
+      defaultTargets = try container.decodeIfPresent([String].self, forKey: .defaultTargets)
+      overrides = try container.decodeIfPresent(Bool.self, forKey: .overrides)
       repositoryLinks =
         try container.decodeIfPresent([String: [String]].self, forKey: .repositoryLinks) ?? [:]
       knownTargets = try container.decodeIfPresent([String].self, forKey: .knownTargets)
@@ -135,6 +162,7 @@ final class SkillStore {
       available = Set(sources.map(\.name))
       targets = DemoSeed.skillTargets
       choices = DemoSeed.skillChoices
+      defaultTargets = []
       accountSkills = DemoSeed.accountSkills
       desired = SkillLinks.desired(
         skills: catalog, choices: choices, scopes: [:], resolved: { _ in [] }, targets: targets)
@@ -159,8 +187,31 @@ final class SkillStore {
       hostLog("skills", .error, problem.localizedDescription)
     }
     choices = selection.choices.mapValues { Set($0.targets) }
+    defaultTargets = Set(selection.defaultTargets ?? [])
+    defaultKnown = selection.defaultTargets != nil
+    needsDefault = selection.overrides != true
     repositoryLinks = selection.repositoryLinks.mapValues(Set.init).filter { !$0.value.isEmpty }
     knownTargets = selection.knownTargets.map(Set.init)
+    refresh()
+    migrateToDefault()
+  }
+
+  /// Choices from before 1.46 become a default and overrides that link the
+  /// same, once the catalog says which skills can follow a default. Not while
+  /// a file is unreadable: there is nothing trustworthy to migrate.
+  private func migrateToDefault() {
+    guard needsDefault, unreadable == nil else { return }
+    needsDefault = false
+    let (fallback, overrides) = SkillLinks.migrated(
+      choices: choices, eligible: Set(followingIDs()))
+    guard let fallback else { return }
+    defaultTargets = fallback
+    defaultKnown = true
+    choices = overrides
+    hostLog(
+      "skills", .info,
+      "skills now follow one default (\(fallback.sorted().joined(separator: ", "))); "
+        + "\(overrides.count) keep their own folders")
     refresh()
   }
 
@@ -172,6 +223,8 @@ final class SkillStore {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     let selection = Selection(
       choices: choices.mapValues { .init(targets: $0.sorted()) },
+      defaultTargets: defaultKnown ? defaultTargets.sorted() : nil,
+      overrides: needsDefault ? nil : true,
       repositoryLinks: repositoryLinks.mapValues { $0.sorted() },
       knownTargets: knownTargets?.sorted())
     for (data, url) in [
@@ -196,7 +249,7 @@ final class SkillStore {
     targets = SkillLinks.globalTargets(home: home, claude: claudeDirectories, fs: fs)
     let all: [SkillTarget]
     (all, desired, plan) = planned(
-      sources: sources, catalog: catalog, available: available, choices: choices,
+      sources: sources, catalog: catalog, available: available, overrides: choices,
       workspaceScopes: WorkspaceStore.shared.skillScopes)
     repositoryTargets = all.filter { $0.projectKey != nil }
     let synced = home + "/.claude/skills/synced"
@@ -205,10 +258,24 @@ final class SkillStore {
   }
 
   func isOn(_ skillID: String, _ targetID: String) -> Bool {
-    choices[skillID]?.contains(targetID) == true
+    (choices[skillID] ?? defaultTargets).contains(targetID)
   }
 
-  func targets(of skillID: String) -> [String] { (choices[skillID] ?? []).sorted() }
+  func targets(of skillID: String) -> [String] { (choices[skillID] ?? defaultTargets).sorted() }
+
+  /// Whether a skill is linked into folders of its own rather than the default.
+  func overrides(_ skillID: String) -> Bool { choices[skillID] != nil }
+
+  func isDefault(_ targetID: String) -> Bool { defaultTargets.contains(targetID) }
+
+  /// The skills that follow the default unless they override it: those of a
+  /// source without folders, not scoped to a workspace.
+  func followingIDs() -> [String] {
+    let folderScoped = Set(sources.filter { !$0.folders.isEmpty }.map(\.name))
+    let scoped = Set(WorkspaceStore.shared.skillScopes.values.joined())
+    return catalog.filter { !folderScoped.contains($0.source) && !scoped.contains($0.id) }
+      .map(\.id)
+  }
 
   /// Characters of every description linked into one target: each is loaded
   /// into every session that reads the folder.
@@ -233,24 +300,54 @@ final class SkillStore {
     let primary = primaryTargetIDs()
     if on, primary[targetID] == nil { throw StoreError.unknownTarget(targetID) }
     let next = SkillLinks.toggled(
-      choices[skillID] ?? [], target: targetID, on: on, primary: primary)
-    choices[skillID] = next.isEmpty ? nil : next
+      choices[skillID] ?? defaultTargets, target: targetID, on: on, primary: primary)
+    choices[skillID] = SkillLinks.override(next, default: defaultTargets)
     try save()
     reconcile()
   }
 
-  func setTargets(_ skillID: String, _ ids: Set<String>) throws {
-    guard catalog.contains(where: { $0.id == skillID }) else {
+  /// The folders one skill is linked into, as an override of the default.
+  /// Nil drops the override, so the skill follows the default again.
+  func setTargets(_ skillID: String, _ ids: Set<String>?) throws {
+    guard catalog.contains(where: { $0.id == skillID }) || choices[skillID] != nil else {
       throw StoreError.unknownSkill(skillID)
     }
+    if let ids {
+      let resolved = try resolvedTargets(ids)
+      choices[skillID] = SkillLinks.override(resolved, default: defaultTargets)
+    } else {
+      choices[skillID] = nil
+    }
+    try save()
+    reconcile()
+  }
+
+  /// Toggles one folder of the default. Same rules as `set`.
+  func setDefault(target targetID: String, on: Bool) throws {
+    let primary = primaryTargetIDs()
+    if on, primary[targetID] == nil { throw StoreError.unknownTarget(targetID) }
+    try replaceDefault(
+      SkillLinks.toggled(defaultTargets, target: targetID, on: on, primary: primary))
+  }
+
+  func setDefault(_ ids: Set<String>) throws {
+    try replaceDefault(try resolvedTargets(ids))
+  }
+
+  private func replaceDefault(_ next: Set<String>) throws {
+    defaultTargets = next
+    defaultKnown = true
+    choices = SkillLinks.pruned(choices, default: next)
+    try save()
+    reconcile()
+  }
+
+  private func resolvedTargets(_ ids: Set<String>) throws -> Set<String> {
     let primary = primaryTargetIDs()
     if let unknown = ids.first(where: { primary[$0] == nil }) {
       throw StoreError.unknownTarget(unknown)
     }
-    let resolved = Set(ids.compactMap { primary[$0] })
-    choices[skillID] = resolved.isEmpty ? nil : resolved
-    try save()
-    reconcile()
+    return Set(ids.compactMap { primary[$0] })
   }
 
   /// What adding a folder as a source would do, seeded from the links that
@@ -326,13 +423,23 @@ final class SkillStore {
     for (name, ids) in seeded.scopes {
       nextScopes[name] = Array(Set(nextScopes[name] ?? []).union(ids)).sorted()
     }
+    // The new skills follow the default. One already linked into a folder
+    // the default leaves out keeps that link, through an override.
+    var overrides: [String: Set<String>] = [:]
+    for (id, linked) in seeded.choices {
+      if let wanted = SkillLinks.override(
+        defaultTargets.union(linked), default: defaultTargets)
+      {
+        overrides[id] = wanted
+      }
+    }
     let nextSources = sources + [source]
     let found = SkillCatalog.catalog(nextSources, fs: fs)
     let (_, _, plan) = planned(
       sources: nextSources, catalog: found.skills, available: found.available,
-      choices: choices.merging(seeded.choices) { $1 }, workspaceScopes: nextScopes)
+      overrides: choices.merging(overrides) { $1 }, workspaceScopes: nextScopes)
     return Preview(
-      source: source, skills: skills, choices: seeded.choices, scopes: seeded.scopes, plan: plan)
+      source: source, skills: skills, choices: overrides, scopes: seeded.scopes, plan: plan)
   }
 
   func commit(_ preview: Preview) throws {
@@ -514,26 +621,35 @@ final class SkillStore {
 
   // MARK: - Private
 
-  /// Seeds a choice for every link already in a global folder no reconcile
-  /// here has planned for, then records every folder as known. Skills scoped
-  /// to folders or a workspace are left out: their links in a global folder
-  /// are unwanted whatever the folder. Whether choices changed.
+  /// Keeps every link already in a global folder no reconcile here has
+  /// planned for, then records every folder as known: the folder joins the
+  /// default when it holds most of the skills following it, and otherwise the
+  /// skills it holds keep it as overrides (`SkillLinks.adopting`). Skills
+  /// scoped to folders or a workspace are left out: their links in a global
+  /// folder are unwanted whatever the folder. Whether anything changed.
   private func seedNewTargets() -> Bool {
     let fresh = targets.filter { target in
       !([target.id] + target.aliases).contains { knownTargets?.contains($0) == true }
     }
     knownTargets = (knownTargets ?? []).union(targets.flatMap { [$0.id] + $0.aliases })
     guard !fresh.isEmpty else { return false }
-    let scoped = Set(WorkspaceStore.shared.skillScopes.values.joined())
-    let folderScoped = Set(sources.filter { !$0.folders.isEmpty }.map(\.name))
+    let following = followingIDs()
+    let ids = Set(following)
     let seeded = SkillLinks.seed(
-      skills: catalog.filter { !scoped.contains($0.id) && !folderScoped.contains($0.source) },
-      targets: fresh, workspaces: [], resolved: { _ in [] }, fs: fs)
+      skills: catalog.filter { ids.contains($0.id) }, targets: fresh, workspaces: [],
+      resolved: { _ in [] }, fs: fs)
     guard !seeded.choices.isEmpty else { return false }
-    for (skill, ids) in seeded.choices { choices[skill, default: []].formUnion(ids) }
+    let adopted = SkillLinks.adopting(
+      seeded: seeded.choices, overrides: choices, default: defaultTargets,
+      followers: following.filter { choices[$0] == nil })
+    let joined = adopted.default.subtracting(defaultTargets)
+    if !joined.isEmpty { defaultKnown = true }
+    defaultTargets = adopted.default
+    choices = adopted.overrides
     hostLog(
       "skills", .info,
-      "kept the links already in \(fresh.map(\.path).joined(separator: ", ")) as choices")
+      "kept the links already in \(fresh.map(\.path).joined(separator: ", "))"
+        + (joined.isEmpty ? "" : "; \(joined.sorted().joined(separator: ", ")) joins the default"))
     return true
   }
 
@@ -608,8 +724,11 @@ final class SkillStore {
 
   private func planned(
     sources: [SkillSource], catalog: [Skill], available: Set<String>,
-    choices: [String: Set<String>], workspaceScopes: [String: [String]]
+    overrides: [String: Set<String>], workspaceScopes: [String: [String]]
   ) -> ([SkillTarget], SkillLinks.Desired, SkillLinks.Plan) {
+    // Scoped skills are in `scopes`, which `desired` reads before choices.
+    let choices = SkillLinks.effective(
+      ids: catalog.map(\.id), overrides: overrides, default: defaultTargets)
     let scoping = scoping(sources: sources, catalog: catalog, workspaceScopes: workspaceScopes)
     let all = SkillLinks.combined(
       global: targets,
@@ -627,7 +746,7 @@ final class SkillStore {
 
 // MARK: - Sync
 
-/// Sources, their order and the choices travel. `repositoryLinks` does not:
+/// Sources, their order, the default and the overrides travel. `repositoryLinks` does not:
 /// it records the links Bastion made in a repository on THIS Mac, which is
 /// what entitles the reconcile to relink or remove them, and synced it would
 /// let another Mac remove a same-named link it never made. Each Mac's
@@ -668,6 +787,12 @@ extension SkillStore: SyncedStore {
       for (skill, targets) in choices {
         out[skill] = try? JSONValue(encoding: Choice(targets: targets.sorted()))
       }
+      // Not before a default is set: an empty one pushed then would reach
+      // the other Macs as every skill switched off.
+      if !needsDefault, defaultKnown {
+        out[SkillLinks.defaultChoiceID] = try? JSONValue(
+          encoding: Choice(targets: defaultTargets.sorted()))
+      }
     }
     return out
   }
@@ -680,7 +805,12 @@ extension SkillStore: SyncedStore {
     // unavailable rather than refused. The reconcile below links only what
     // resolves.
     var held = Set<String>()
-    for envelope in envelopes {
+    // The default first: an incoming override is told from a skill following
+    // the default by comparing it with the default it arrived with.
+    let ordered = envelopes.sorted { a, b in
+      (a.id == SkillLinks.defaultChoiceID ? 0 : 1) < (b.id == SkillLinks.defaultChoiceID ? 0 : 1)
+    }
+    for envelope in ordered {
       do {
         switch kind {
         case .skillSource: try applySource(envelope)
@@ -719,12 +849,17 @@ extension SkillStore: SyncedStore {
     }
     source.path = SyncProjection.expandingHome(source.path, home: home)
     source.folders = source.folders.map { SyncProjection.expandingHome($0, home: home) }
-    if let index { sources[index] = source } else { sources.append(source) }
+    if let index {
+      sources[index] = source
+    } else {
+      sources = SkillLinks.inserting(source, into: sources, order: agreedOrder)
+    }
   }
 
   private func applyOrder(_ envelope: ConfigSync.Envelope) throws {
     guard let entity = envelope.entity, !envelope.deleted else { return }
     let names = try entity.decode(Order.self).names
+    agreedOrder = names
     let rank = Dictionary(
       names.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
     // Stable: a source the order does not name keeps its place after the rest.
@@ -735,11 +870,23 @@ extension SkillStore: SyncedStore {
   }
 
   private func applyChoice(_ envelope: ConfigSync.Envelope) throws {
-    guard let entity = envelope.entity, !envelope.deleted else {
-      choices[envelope.id] = nil
+    let targets = try envelope.entity.map { Set(try $0.decode(Choice.self).targets) }
+    if envelope.id == SkillLinks.defaultChoiceID {
+      guard let targets, !envelope.deleted else { return }
+      defaultTargets = targets
+      defaultKnown = true
+      choices = SkillLinks.pruned(choices, default: targets)
       return
     }
-    let targets = Set(try entity.decode(Choice.self).targets)
-    choices[envelope.id] = targets.isEmpty ? nil : targets
+    // Version 1, from a Mac before 1.46: no choice there meant off.
+    let legacy = envelope.v < ConfigSync.Kind.skillChoice.version
+    guard let targets, !envelope.deleted else {
+      choices[envelope.id] = legacy ? [] : nil
+      return
+    }
+    // As it arrived, even when it equals the default here: stored otherwise,
+    // this Mac and the one that wrote it would differ with nothing left in
+    // the cloud to bring them together.
+    choices[envelope.id] = targets
   }
 }

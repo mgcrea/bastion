@@ -3125,6 +3125,7 @@ struct UnitCheck {
     syncProjection()
     serverApprovals()
     reviewFixes()
+    skillChoiceVersion()
     appLaunchLedger()
     appCatalogCopy()
 
@@ -3987,6 +3988,47 @@ struct UnitCheck {
   }
 
   // MARK: - Config sync: the final review's findings
+
+  static func skillChoiceVersion() {
+    print("\nConfig sync: skill choices are version 2")
+    let choice = JSONValue.object(["targets": .array([.string("shared")])])
+    func run(_ kind: ConfigSync.Kind, remote v: Int, local: JSONValue? = nil) -> ConfigSync.Plan {
+      var envelope = remote(choice, at: stamp(5), v: v)
+      envelope.kind = kind
+      return ConfigSync.plan(
+        .init(
+          kind: kind, local: local.map { ["w": $0] } ?? [:], remote: ["w": envelope],
+          snapshot: [:], mac: "Here", localAt: stamp(0), now: mergeNow,
+          knownFields: ["targets"], localMissing: false))
+    }
+    check(
+      "a version 2 choice is applied by a build that knows it",
+      run(.skillChoice, remote: 2).apply.count == 1)
+    check(
+      "a version 2 envelope of another kind is still left alone",
+      run(.workspace, remote: 2).newer == ["w"])
+    check(
+      "a version 3 choice is left alone",
+      run(.skillChoice, remote: 3).newer == ["w"])
+    let pushed = ConfigSync.plan(
+      .init(
+        kind: .skillChoice, local: ["w": choice], remote: [:], snapshot: [:], mac: "Here",
+        localAt: stamp(0), now: mergeNow, knownFields: ["targets"], localMissing: false))
+    check("a choice is written as version 2", pushed.push.first?.v == 2)
+    check("the other kinds still write version 1", ConfigSync.Kind.workspace.version == 1)
+    // A 1.45 Mac switched a skill off: a version 1 tombstone, while the skill
+    // follows the default here, so there is no choice here either.
+    var off = remote(nil, at: stamp(5), v: 1)
+    off.kind = .skillChoice
+    let legacy = ConfigSync.plan(
+      .init(
+        kind: .skillChoice, local: [:], remote: ["w": off],
+        snapshot: [:], mac: "Here", localAt: stamp(0),
+        now: mergeNow, knownFields: ["targets"], localMissing: false))
+    check(
+      "an older Mac's tombstone is applied, not adopted, though nothing is here",
+      legacy.apply.count == 1 && legacy.adopt.isEmpty)
+  }
 
   static func reviewFixes() {
     print("\nConfig sync: review fixes")

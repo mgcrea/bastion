@@ -63,10 +63,12 @@ final class ConfigSyncEngine {
   ]
 
   /// The order kinds are passed in: a profile's server before the profile,
-  /// a workspace's profiles before the workspace, sources before their order
-  /// and the choices of their skills.
+  /// a workspace's profiles before the workspace, and the source order before
+  /// the sources, so a source new here is put in its place as it arrives
+  /// (`SkillLinks.inserting`). The other way round, a first sync appended the
+  /// sources in the order their ids sort, and that order, newer, won.
   private static let kinds: [ConfigSync.Kind] = [
-    .server, .profile, .workspace, .skillSource, .order, .skillChoice,
+    .server, .profile, .workspace, .order, .skillSource, .skillChoice,
   ]
 
   /// `sync-state.json`: what this Mac last agreed with the cloud, per kind

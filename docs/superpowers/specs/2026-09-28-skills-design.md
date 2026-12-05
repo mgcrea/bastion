@@ -121,7 +121,8 @@ shares that target too.
 
 ```json
 {
-  "choices": { "global:reply-as-olivier": { "targets": ["shared", "claude-code"] } },
+  "defaultTargets": ["claude-code", "grok", "shared"],
+  "choices": { "appshot:appshot-video": { "targets": ["claude-code"] } },
   "repositoryLinks": {
     "project:/Users/me/Projects/apps/bastion/.claude/skills": ["cut-a-release"],
     "project:/Users/me/Projects/apps/bastion/.agents/skills": ["cut-a-release"]
@@ -143,8 +144,36 @@ shares that target too.
   ones still present as Bastion's links, plus every wanted name now pointing
   at the wanted skill; a folder with none is dropped. A missing key reads as
   empty.
-- A skill in no choice and no workspace is **not linked** anywhere, and is
-  listed that way; switching it on is always a deliberate act.
+- **The default and overrides (since 1.46).** `defaultTargets` is the set
+  of folders every skill of a source without folders follows, unless it is
+  scoped to a workspace. `choices` holds only overrides: a skill with none
+  follows the default, an override replaces it, and an empty one is a skill
+  switched off. An override equal to the default is never stored, and
+  changing the default drops the overrides that now equal it. The point is
+  that every agent's folder holds the same skills, set once; an override is
+  the exception, and sits in a skill row's menu.
+- **Migration.** A `skills.json` without `"overrides": true` (1.45 and
+  earlier, where a skill with no choice was off) is migrated once the catalog
+  is read (`SkillLinks.migrated`). The default is the set the most choices
+  name, counted over the choices alone: they are synced, so two Macs with
+  different catalogs still agree. Every other choice becomes an override, and
+  every skill that could follow the default but had no choice is kept off, so
+  nothing is linked differently. With no choices at all there is no default
+  yet (`defaultTargets` absent), and the first folder ticked links every skill.
+- **Off is always explicit.** An empty override is kept even when the default
+  is empty, so adding a folder to the default never links a skill switched
+  off. Overrides equal to a new default are dropped, but not off ones.
+- **No default is synced until one is set** (migrated, ticked, adopted from a
+  folder, or received). A Mac that never linked a skill would otherwise push
+  an empty default, newer than everyone's, and unlink every skill on the other
+  Macs. Found in review before 1.46 shipped.
+- **A global folder seen for the first time** that already holds links
+  (`seedNewTargets`, `SkillLinks.adopting`) joins the default when it links at
+  least half the skills following it; otherwise each skill linked there keeps
+  the link through an override. Nothing is unlinked either way. A new empty
+  folder starts outside the default.
+- **A new source's skills follow the default** at once. One already linked
+  into a folder the default leaves out keeps that link as an override.
 - An entry whose skill no longer exists is kept and ignored, as
   `ProfileStore.orphaned` does.
 
@@ -325,9 +354,11 @@ that covers exactly its repository.
 - **Settings → Skills** (configuration group):
   - **Sources**: ordered list, added with `NSOpenPanel` (the kind is inferred:
     a folder holding `SKILL.md` is a `skill`), reorderable, removable.
-  - **Skills table**: name, source, validity, description length, scope
-    ("Everywhere" or workspace names), one checkbox column per target. The
-    Shared column is labelled with the clients that read it.
+  - **Skills**: one row of checkboxes, "Link skills into", for the default,
+    then one compact row per skill: name, source, problems in red, warnings
+    behind an icon, and a tag naming an override's folders ("Off" for none).
+    Overrides are set from the row's menu: "Use Default", one toggle per
+    folder, "Don't Link".
   - **Per-target card**: foreign entries, collisions with "Overwrite anyway",
     unavailable sources, and the summed description length of what is linked
     there, because every description is in context in every session there.
@@ -347,7 +378,9 @@ that covers exactly its repository.
 Beside the workspace tools, same conventions, each ending in a reconcile:
 
 - `list_skills`: name, source, validity, targets, scope, per-target state.
-- `update_skill`: set one skill's targets.
+- `update_skill`: without `id`, set the default; with `id`, set that skill's
+  override (`targets`), or drop it (`follow_default: true`). `list_skills`
+  reports `default`, and per skill whether it `follows_default`.
 - `list_skill_sources`, `upsert_skill_source`, `remove_skill_source`.
 
 Workspace skill scope goes through the existing `upsert_workspace`, whose input
@@ -426,7 +459,9 @@ Each is a probe against the real client, recorded in this file as "measured
   real app's iCloud config. Delete `skill-sources.json` and `skills.json` from
   that support folder afterwards. `make -s sources` in agents-skills prints
   the calls. Seeding a new global folder (`seedNewTargets`) runs only in a
-  reconcile that writes, so this does not exercise it.
+  reconcile that writes, so this does not exercise it. It was checked by hand
+  on 2026-12-05 with 1.45.0's real migration: `~/.grok/skills`, seen for the
+  first time, kept all 28 of its existing links.
 - Manual: link one skill globally and one scoped to a workspace, then list
   skills in Claude Code (both config folders), Codex, VS Code and Cursor, in the
   workspace repo and outside it; `git status` in the repo stays clean.
