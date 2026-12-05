@@ -202,16 +202,8 @@ struct SkillsPane: View {
             .font(.caption).foregroundStyle(.secondary)
             .padding(.horizontal, 5).padding(.vertical, 1)
             .background(.quaternary, in: Capsule())
-            .help("Linked into its own folders rather than the default")
         }
         Spacer()
-        // A warning is a nudge, not a fault: it would be one line per skill,
-        // and most long descriptions carry it, so it sits behind an icon.
-        if !skill.warnings.isEmpty {
-          Image(systemName: "exclamationmark.triangle")
-            .foregroundStyle(.orange)
-            .help(skill.warnings.joined(separator: "\n"))
-        }
         if follows, skill.isValid { overrideMenu(skill) }
       }
       ForEach(skill.problems, id: \.self) { problem in
@@ -281,6 +273,32 @@ struct SkillsPane: View {
       )
       .font(.caption).foregroundStyle(.secondary)
       reportRows(target, report)
+      // Warnings are about the clients that read this folder, not about the
+      // skill, so they are listed here once rather than on every skill row,
+      // where most long descriptions carried one (and a tooltip on a row did
+      // not show).
+      let warned = (store.desired.links[target.id] ?? [:]).values
+        .filter { !$0.warnings.isEmpty }.sorted { $0.name < $1.name }
+      if target.id == SkillLinks.sharedID, !warned.isEmpty {
+        DisclosureGroup(
+          "Over the Agent Skills standard's \(SkillCatalog.descriptionLimit) characters (\(warned.count))"
+        ) {
+          Text(
+            "Claude Code and Grok Build load these. A stricter client reading this folder may "
+              + "skip them; shorten a description to be sure."
+          )
+          .font(.caption).foregroundStyle(.secondary)
+          .fixedSize(horizontal: false, vertical: true)
+          ForEach(warned) { skill in
+            HStack {
+              Text(skill.name).font(.caption.monospaced())
+              Spacer()
+              Text("\(skill.description.count) characters")
+                .font(.caption).foregroundStyle(.secondary)
+            }
+          }
+        }
+      }
       if !others.isEmpty {
         DisclosureGroup("Not managed by Bastion (\(others.count))") {
           ForEach(others, id: \.self) { name in
