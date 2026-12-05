@@ -40,6 +40,7 @@ struct SkillsCheck {
     sourceNames()
 
     targetsDeduplicateThroughSymlinks()
+    sourceFoldersRoundTrip()
     anInvalidSkillIsLeftLinked()
     anExportLeavesHiddenFilesBehind()
     planLinksWhatIsMissingAndNothingElse()
@@ -475,6 +476,35 @@ struct SkillsCheck {
       SkillLinks.globalTargets(home: home, claude: absent, fs: machine()).map(\.id) == [
         "shared", "claude-code",
       ])
+
+    var vendors = machine()
+    vendors.dir(home + "/.grok")
+    let withGrok = SkillLinks.globalTargets(home: home, claude: claudeRows, fs: vendors)
+    check(
+      "Grok Build gets its own folder once ~/.grok exists, and Antigravity none without its own",
+      withGrok.map(\.id) == ["shared", "claude-code", "grok"]
+        && withGrok.last?.path == home + "/.grok/skills")
+    vendors.dir(home + "/.gemini/config")
+    check(
+      "Antigravity's folder is ~/.gemini/config/skills",
+      SkillLinks.globalTargets(home: home, claude: claudeRows, fs: vendors).last?.path
+        == home + "/.gemini/config/skills")
+  }
+
+  static func sourceFoldersRoundTrip() {
+    print("source folders")
+    let plain = SkillSource(name: "global", path: "/s/global", kind: .collection)
+    let encoded = (try? JSONEncoder().encode(plain)).flatMap { String(data: $0, encoding: .utf8) }
+    check("a source without folders writes no folders key", encoded?.contains("folders") == false)
+    let old = #"{"name":"g","path":"/s/g","kind":"collection"}"#
+    let decoded = try? JSONDecoder().decode(SkillSource.self, from: Data(old.utf8))
+    check("a file written before folders decodes with none", decoded?.folders == [])
+    let scoped = SkillSource(
+      name: "bastion", path: "/s/projects/bastion", kind: .collection, folders: ["/r/bastion"])
+    let again = (try? JSONEncoder().encode(scoped)).flatMap {
+      try? JSONDecoder().decode(SkillSource.self, from: $0)
+    }
+    check("folders survive a round trip", again == scoped)
   }
 
   static func planLinksWhatIsMissingAndNothingElse() {

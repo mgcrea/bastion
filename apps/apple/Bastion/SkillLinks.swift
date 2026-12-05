@@ -113,8 +113,32 @@ nonisolated enum SkillLinks {
 
   // MARK: - Targets
 
+  /// A client that reads its own user skills folder rather than, or beside,
+  /// `~/.agents/skills`. `directory` is the client's config folder, relative
+  /// to home: its target exists only when that folder does, as a Claude Code
+  /// target does.
+  struct VendorFolder: Equatable {
+    let id: String
+    let label: String
+    let directory: String
+    let skills: String
+  }
+
+  /// Measured 2026-12-05. Grok Build reads `~/.grok/skills` and
+  /// `~/.claude/skills`, and in a repository only `.grok/skills`, which it
+  /// reads only in a folder trusted in Grok and skips where git ignores it —
+  /// and Bastion excludes every repository link it makes — so it gets no
+  /// repository folder. Antigravity reads `~/.gemini/config/skills` and a
+  /// workspace's `.agents/skills`, which the Shared flavour already covers.
+  static let vendorFolders: [VendorFolder] = [
+    .init(id: "grok", label: "Grok Build", directory: ".grok", skills: "skills"),
+    .init(
+      id: "antigravity", label: "Antigravity", directory: ".gemini/config", skills: "skills"),
+  ]
+
   static func globalTargets(
-    home: String, claude: [ClaudeDirectory], fs: SkillFileSystem
+    home: String, claude: [ClaudeDirectory], vendors: [VendorFolder] = vendorFolders,
+    fs: SkillFileSystem
   ) -> [SkillTarget] {
     let rows =
       [(sharedID, "Shared", join(home, ".agents/skills"))]
@@ -123,6 +147,9 @@ nonisolated enum SkillLinks {
       // `~/.claude/skills` on a Mac that has no Claude Code at all.
       + claude.filter { fs.isDirectory($0.directory) }.map {
         ($0.id, $0.label, join($0.directory, "skills"))
+      }
+      + vendors.filter { fs.isDirectory(join(home, $0.directory)) }.map {
+        ($0.id, $0.label, join(join(home, $0.directory), $0.skills))
       }
     return deduplicated(rows.map { ($0.0, $0.1, $0.2, nil) }, fs: fs)
   }

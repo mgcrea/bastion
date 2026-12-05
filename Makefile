@@ -725,8 +725,8 @@ skills-check: ## Assert skill discovery, the link plan and the git exclude block
 # way adding them in the app seeds them, and asserts the plan would change
 # nothing but links that are already broken and the missing .agents/skills half
 # of a repository link. A missing workspaces file is skipped with a message.
-SKILL_SOURCE ?= $(HOME)/Projects/claude-skills/global
-SKILL_PROJECTS ?= $(HOME)/Projects/claude-skills/projects
+SKILL_SOURCE ?= $(HOME)/Projects/agents-skills/global
+SKILL_PROJECTS ?= $(HOME)/Projects/agents-skills/projects
 SKILL_WORKSPACES ?= $(HOME)/Library/Application Support/io.mgcrea.bastion/workspaces.json
 skills-check-real: skills-check ## Plan against the real skills folders and workspaces (read-only)
 	@apps/apple/.build/skills-check --real "$(HOME)" "$(SKILL_SOURCE)" "$(SKILL_WORKSPACES)" "$(SKILL_PROJECTS)"
