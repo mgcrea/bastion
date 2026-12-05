@@ -493,7 +493,8 @@ enum BuiltinTools {
       "update_skill", title: "Link a skill into folders",
       "Set the skills folders one skill is linked into, by target id as list_skills shows them "
         + "('shared', 'claude-code', ...). Replaces the current set; an empty list unlinks it "
-        + "everywhere. A skill scoped to a workspace is linked only there, whatever this says.",
+        + "everywhere. A skill scoped to a workspace, or from a source with folders, is linked "
+        + "only there, whatever this says.",
       properties: [
         "id": schema("string", "The skill id, e.g. 'global:reply-as-olivier'."),
         "targets": [
@@ -511,9 +512,25 @@ enum BuiltinTools {
         + "links it (the smallest such workspace), and then gets its missing .agents/skills "
         + "half. Links in repositories Bastion did not make are left alone and reported, never "
         + "removed. Nothing else is linked until update_skill or upsert_workspace says so. "
-        + "Adding a folder that is already a source changes nothing; one inside a source, or "
-        + "containing one, is refused.",
-      properties: ["path": schema("string", "Absolute path, or a path under ~.")],
+        + "Adding a folder that is already a source changes nothing but its folders, when "
+        + "given; one inside a source, or containing one, is refused.",
+      properties: [
+        "path": schema("string", "Absolute path, or a path under ~."),
+        "name": schema(
+          "string",
+          "Optional. The source's name, the first half of each of its skill ids "
+            + "('<name>:<skill>'): lowercase letters, digits and hyphens. Defaults to the "
+            + "folder's name. Ignored for a folder that is already a source."),
+        "folders": [
+          "type": "array", "items": ["type": "string"],
+          "description":
+            "Optional. Link every skill of this source into these folders only, resolved as a "
+            + "workspace's are (a repository, or every repository under a plain folder), and "
+            + "into no global skills folder: for skills that belong to one checkout. No "
+            + "workspace is needed. Given for an existing source, replaces its folders; an "
+            + "empty array makes it an ordinary source again. Absent keeps them.",
+        ],
+      ],
       required: ["path"], mutates: true),
 
     Declaration(
@@ -1103,6 +1120,11 @@ enum BuiltinTools {
         "targets": store.targets(of: skill.id),
         "workspaces": workspaces.filter { $0.skills.contains(skill.id) }.map(\.name),
       ]
+      if let source = store.sources.first(where: { $0.name == skill.source }),
+        !source.folders.isEmpty
+      {
+        row["folders"] = source.folders
+      }
       if !skill.problems.isEmpty { row["problems"] = skill.problems }
       if !skill.warnings.isEmpty { row["warnings"] = skill.warnings }
       return row
@@ -1145,11 +1167,13 @@ enum BuiltinTools {
   private static func listSkillSources() -> Any {
     let store = SkillStore.shared
     return store.sources.map { source -> [String: Any] in
-      [
+      var row: [String: Any] = [
         "name": source.name, "path": source.path, "kind": source.kind.rawValue,
         "available": store.available.contains(source.name), "retired": source.retired,
         "skills": store.catalog.filter { $0.source == source.name }.count,
       ]
+      if !source.folders.isEmpty { row["folders"] = source.folders }
+      return row
     }
   }
 
@@ -1172,18 +1196,39 @@ enum BuiltinTools {
     guard path.hasPrefix("/") else {
       throw ToolError.badArgument(name: "path", expected: "an absolute path, or a path under ~")
     }
+    var folders: [String]?
+    if let given = arguments["folders"], !(given is NSNull) {
+      guard let list = given as? [String] else {
+        throw ToolError.badArgument(name: "folders", expected: "an array of folder paths")
+      }
+      folders = list
+    }
     let store = SkillStore.shared
     let preview: SkillStore.Preview
     do {
-      preview = try store.preview(adding: path)
+      preview = try store.preview(
+        adding: path, name: arguments["name"] as? String, folders: folders ?? [])
     } catch SkillStore.StoreError.alreadyASource(let name) {
-      return ["name": name, "note": "Already a source; nothing changed."]
+      guard let folders else {
+        return ["name": name, "note": "Already a source; nothing changed."]
+      }
+      try store.setFolders(name, folders)
+      var result: [String: Any] = [
+        "name": name, "folders": store.sources.first { $0.name == name }?.folders ?? [],
+      ]
+      if !store.failures.isEmpty { result["failures"] = store.failures.map(Self.failureRow) }
+      if !SkillStore.reconciles {
+        result["note"] =
+          "Linking is off in this build; the change is saved but nothing on disk changed."
+      }
+      return result
     }
     try store.commit(preview)
     var result: [String: Any] = [
       "name": preview.source.name,
       "kind": preview.source.kind.rawValue,
       "skills": preview.skills.map(\.id),
+      "folders": preview.source.folders,
       "planned": preview.plan.actions.map(\.summary),
       "collisions": preview.plan.reports.filter { !$0.value.collisions.isEmpty }
         .mapValues(\.collisions),

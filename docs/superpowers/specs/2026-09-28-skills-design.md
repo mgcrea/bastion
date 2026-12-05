@@ -98,6 +98,16 @@ Discovered, never entered:
 - **One per Claude Code config folder**: `<dir>/skills` for every Claude Code
   row `ClientProfiles` already discovers (`~/.claude`, `~/.claude-skitrust`, …),
   each contributing a target only if `<dir>` exists.
+- **Grok Build** (`~/.grok/skills`) and **Antigravity**
+  (`~/.gemini/config/skills`), each only if its config folder exists. Added
+  2026-12-05: Grok Build reads `~/.grok/skills` and `~/.claude/skills`, and in a
+  repository only `.grok/skills`, which it reads only in a folder trusted in
+  Grok and skips where git ignores it (its own README; a probe in an untrusted
+  scratch repository loaded neither a linked nor a real skill there). Bastion
+  git-excludes every repository link it makes, so Grok gets no repository
+  folder. Antigravity's binary names `~/.gemini/config/skills` as its user
+  folder and `.agents/skills` in a workspace, which the repository flavours
+  already cover.
 
 Targets are deduplicated by resolved path, global and repository targets
 together. On the reference machine `~/.claude-skitrust/skills` resolves to
@@ -156,6 +166,31 @@ scoped profiles:
 skills of the same name from three collection sources
 (`~/Projects/claude-skills/projects/<repo>`), each scoped to a one-repo
 workspace. They never meet in one folder, so none shadows another.
+
+### Folder-scoped sources
+
+Added 2026-12-05. A source may carry `folders`, resolved with
+`WorkspaceScope.projectKeys` exactly as a workspace's folders are. Every skill
+of such a source is scoped: removed from every global target and linked into
+`.claude/skills` and `.agents/skills` of each project key the folders resolve
+to, as if it were listed in a workspace with those folders. It is the shape
+`projects.links` had (a folder of skills that belongs to one checkout) without
+a workspace made only to carry it: three one-repository workspaces for
+`cut-a-release` would also show in the sidebar as profile scopes nobody wants.
+
+- Internally a source scope is one more entry in the scopes `desired` takes,
+  named `source:<name>`, which no workspace name can be. A skill both in a
+  folder-scoped source and in a workspace is linked into both sets of
+  repositories.
+- Resolved on every plan, so a clone under the folders is linked by the next
+  reconcile; there is no watcher on them of their own.
+- A folder-scoped source is not seeded when added: its skills belong where the
+  folders say, so a global link found to one of them is unlinked, not kept as a
+  choice. Repository links already pointing at the skill are adopted as usual.
+- `folders` syncs, home-relative, with the rest of the source.
+- `upsert_skill_source` takes `folders` (replacing them on an existing source,
+  `[]` clearing them) and `name`, since a folder called `skills` makes a
+  useless default name and the name is half of every skill id.
 
 ### Ownership
 
@@ -373,20 +408,33 @@ Each is a probe against the real client, recorded in this file as "measured
   remove, an orphaned `begin`, an unreadable file, and every other line
   byte-identical.
 - `make skills-check-real`: read-only. Plan against the real targets in
-  memory, with `~/Projects/claude-skills/global` and every folder under
-  `~/Projects/claude-skills/projects/` as sources, the real workspaces from
+  memory, with `~/Projects/agents-skills/global` and every folder under
+  `~/Projects/agents-skills/projects/` as sources, the real workspaces from
   `workspaces.json` (skipped with a message when absent) resolved with
   `WorkspaceScope.projectKeys`, and an empty ledger, and assert the seeded plan
   holds only unlinks of dangling links and links into `<key>/.agents/skills`
   where `<key>/.claude/skills/<name>` already links that same skill. The plan,
   and what it leaves alone in each repository, is printed.
+- A real plan through the real tools, writing nothing: `make app`, then run
+  the Debug binary (`apps/apple/.build/Build/Products/Debug/Bastion.app/Contents/MacOS/Bastion`)
+  with `-gatewayPort <free port> -reconcileSkills NO -iCloudSyncEnabled NO
+  -autoWireClients NO`, and call `upsert_skill_source` / `list_skills` on
+  `/s/local/bastion` with the token in
+  `~/Library/Application Support/io.mgcrea.bastion.debug/dev-token`. With
+  linking off a source is saved and its whole `planned` list returned, but no
+  link is touched; `iCloudSyncEnabled NO` keeps the sources from reaching the
+  real app's iCloud config. Delete `skill-sources.json` and `skills.json` from
+  that support folder afterwards. `make -s sources` in agents-skills prints
+  the calls. Seeding a new global folder (`seedNewTargets`) runs only in a
+  reconcile that writes, so this does not exercise it.
 - Manual: link one skill globally and one scoped to a workspace, then list
   skills in Claude Code (both config folders), Codex, VS Code and Cursor, in the
   workspace repo and outside it; `git status` in the repo stays clean.
 
 ## Retiring the Makefile's linking
 
-Once Bastion owns linking, `~/Projects/claude-skills` keeps `make check` and
-drops `install`, `link-external` and `link-projects`; `external.links` and
-`projects.links` become sources and workspaces. That change is in that repo, not
-this one.
+Done 2026-12-05 in `~/Projects/agents-skills` (`~/Projects/claude-skills` is a
+symlink to it): it keeps `make check` and `install-shared`, and
+`bastion.sources` replaces `external.links` and `projects.links`, each project
+folder a source scoped by `folders` rather than a workspace. `make sources`
+prints the `upsert_skill_source` calls.

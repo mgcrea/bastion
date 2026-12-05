@@ -3682,6 +3682,22 @@ struct UnitCheck {
     let fresh = merge(local: ["w": a])
     check("a new local entity is pushed", fresh.push.map(\.id) == ["w"])
 
+    // Agreed while this Mac did not know `skills`, so it was only carried;
+    // upgraded since, it now knows it, and the agreed remote is applied.
+    let withSkills = JSONValue.object(
+      ["name": .string("rgis"), "folders": .array([.string("~/a")]), "skills": .array([])])
+    var carried = entry(a, at: stamp(5))
+    carried.carry = ["skills": .array([])]
+    let learned = merge(
+      local: ["w": a], snap: ["w": carried], remote: ["w": remote(withSkills, at: stamp(5))],
+      known: ["name", "folders", "skills"])
+    check(
+      "a carried field this Mac has learned since is applied from the agreed remote",
+      learned.apply.map(\.entity) == [withSkills] && learned.push.isEmpty)
+    let stillUnknown = merge(
+      local: ["w": a], snap: ["w": carried], remote: ["w": remote(withSkills, at: stamp(5))])
+    check("one it still does not know changes nothing", stillUnknown == .init())
+
     let arrived = merge(
       local: ["w": a], snap: ["w": entry(a, at: stamp(5))], remote: ["w": remote(b, at: stamp(1))])
     check("a remote edit is applied", arrived.apply.map(\.entity) == [b] && arrived.push.isEmpty)

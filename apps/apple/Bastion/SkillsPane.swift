@@ -112,8 +112,29 @@ struct SkillsPane: View {
         Text((source.path as NSString).abbreviatingWithTildeInPath)
           .font(.caption).foregroundStyle(.secondary)
           .lineLimit(1).truncationMode(.head)
+        if !source.folders.isEmpty {
+          Text("Only in " + Self.folderList(source.folders))
+            .font(.caption).foregroundStyle(.secondary)
+            .lineLimit(2).truncationMode(.middle)
+        }
       }
       Spacer()
+      if !source.retired {
+        Menu {
+          Button("Only in Folders…") { pickFolders(for: source) }
+          if !source.folders.isEmpty {
+            Button("Clear Folders") {
+              perform { try store.setFolders(source.name, []) }
+            }
+          }
+        } label: {
+          Image(systemName: "folder.badge.gearshape")
+        }
+        .menuStyle(.borderlessButton).fixedSize()
+        .help(
+          "Link this source's skills only into the repositories of chosen folders, with no "
+            + "workspace needed")
+      }
       if source.retired {
         Text("removing").font(.caption).foregroundStyle(.orange)
       } else if !store.available.contains(source.name) {
@@ -145,6 +166,7 @@ struct SkillsPane: View {
   private func skillRow(_ skill: Skill) -> some View {
     let scopes = WorkspaceStore.shared.workspaces.filter { $0.skills.contains(skill.id) }.map(
       \.name)
+    let folders = store.sources.first { $0.name == skill.source }?.folders ?? []
     return VStack(alignment: .leading, spacing: 4) {
       HStack {
         Text(skill.name).font(.body.monospaced())
@@ -159,7 +181,14 @@ struct SkillsPane: View {
       ForEach(skill.warnings, id: \.self) { warning in
         Text(warning).font(.caption).foregroundStyle(.orange)
       }
-      if !scopes.isEmpty {
+      if !folders.isEmpty {
+        Text("Linked only into the repositories of " + Self.folderList(folders) + ".")
+          .font(.caption).foregroundStyle(.secondary)
+        if !scopes.isEmpty {
+          Text("Also in the repositories of \(scopes.joined(separator: ", ")).")
+            .font(.caption).foregroundStyle(.secondary)
+        }
+      } else if !scopes.isEmpty {
         Text("Linked only into the repositories of \(scopes.joined(separator: ", ")).")
           .font(.caption).foregroundStyle(.secondary)
         if let first = scopes.first {
@@ -303,6 +332,25 @@ struct SkillsPane: View {
     panel.message = "Choose a folder of skills, or one skill folder."
     guard panel.runModal() == .OK, let url = panel.url else { return }
     perform { preview = try store.preview(adding: url.path) }
+  }
+
+  /// Replaces the source's folders with the ones picked; Cancel keeps them.
+  private func pickFolders(for source: SkillSource) {
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = true
+    panel.prompt = "Choose"
+    panel.message =
+      "Choose the folders '\(source.name)' belongs to: a repository, or a folder of "
+      + "repositories. Its skills are linked there and nowhere else."
+    if let first = source.folders.first { panel.directoryURL = URL(fileURLWithPath: first) }
+    guard panel.runModal() == .OK, !panel.urls.isEmpty else { return }
+    perform { try store.setFolders(source.name, panel.urls.map(\.path)) }
+  }
+
+  static func folderList(_ folders: [String]) -> String {
+    folders.map { ($0 as NSString).abbreviatingWithTildeInPath }.joined(separator: ", ")
   }
 
   private func perform(_ body: () throws -> Void) {

@@ -7,6 +7,18 @@ Notable changes to this repository. The format follows
 The signed macOS app is tagged per release, `app-v1.44.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
+## [Unreleased]
+
+### Added
+
+- **Skill sources scoped to folders.** A skill source can be limited to a set of folders.
+  Its skills are linked into the repositories those folders resolve to, and into no global
+  skills folder. A release runbook for one app no longer needs a workspace made just to hold
+  it. Choose the folders from the source's menu in Settings › Skills, or pass `folders` to
+  `upsert_skill_source`.
+- **Grok Build and Antigravity skills folders.** Skills can be switched on for
+  `~/.grok/skills` and `~/.gemini/config/skills` when those apps are installed.
+
 ## [1.44.0] - 2026-12-02
 
 **Browse tools while their apps are closed.** Bastion remembers what a local Mac app last offered so clients can connect and list its tools while it stays closed. A tool call opens the app in the background.

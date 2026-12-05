@@ -18,17 +18,28 @@ nonisolated struct SkillSource: Codable, Equatable, Identifiable {
   var path: String
   var kind: Kind
   var retired: Bool
+  /// Folders this source's skills are linked into, and nowhere else, resolved
+  /// the way a workspace's folders are: a repository, or every repository
+  /// under a plain folder. Empty is an ordinary source, whose skills go where
+  /// their choices and workspaces say. Set, it is the source-level form of a
+  /// workspace scope, for a folder of skills that belong to one checkout (a
+  /// release runbook) and are wrong anywhere else: every skill in it is
+  /// scoped, without a workspace made only to carry them.
+  var folders: [String]
 
   var id: String { name }
 
-  init(name: String, path: String, kind: Kind, retired: Bool = false) {
+  init(
+    name: String, path: String, kind: Kind, retired: Bool = false, folders: [String] = []
+  ) {
     self.name = name
     self.path = path
     self.kind = kind
     self.retired = retired
+    self.folders = folders
   }
 
-  private enum CodingKeys: String, CodingKey { case name, path, kind, retired }
+  private enum CodingKeys: String, CodingKey { case name, path, kind, retired, folders }
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
@@ -36,6 +47,18 @@ nonisolated struct SkillSource: Codable, Equatable, Identifiable {
     path = try container.decode(String.self, forKey: .path)
     kind = try container.decode(Kind.self, forKey: .kind)
     retired = try container.decodeIfPresent(Bool.self, forKey: .retired) ?? false
+    folders = try container.decodeIfPresent([String].self, forKey: .folders) ?? []
+  }
+
+  /// `folders` only when set, so a file without any folder-scoped source
+  /// reads as it did before the field existed.
+  func encode(to encoder: Encoder) throws {
+    var container = encoder.container(keyedBy: CodingKeys.self)
+    try container.encode(name, forKey: .name)
+    try container.encode(path, forKey: .path)
+    try container.encode(kind, forKey: .kind)
+    try container.encode(retired, forKey: .retired)
+    if !folders.isEmpty { try container.encode(folders, forKey: .folders) }
   }
 }
 

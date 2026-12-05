@@ -244,9 +244,17 @@ nonisolated enum ConfigSync {
       }
       // A key gone from the cloud while this Mac remembers it live is a
       // deletion there, stamped with what this Mac last knew of it.
+      // A field this Mac carried only because it did not know it, and knows
+      // now that it was upgraded. The remote version is the one already
+      // agreed, so without this nothing would ever apply that field here:
+      // the local copy still equals the snapshot, and every push would carry
+      // the remote value back out, so the other Macs never see a difference.
+      let learned = snap.map { !Set($0.carry.keys).isDisjoint(with: input.knownFields) } == true
       let incoming: Envelope?
       if let remote {
-        incoming = snap.map { remote.at == $0.at && remote.from == $0.from } == true ? nil : remote
+        incoming =
+          snap.map { remote.at == $0.at && remote.from == $0.from } == true && !learned
+          ? nil : remote
       } else if let snap, snap.entity != nil {
         incoming = Envelope(
           v: version, kind: input.kind, id: id, at: snap.at, from: snap.from, deleted: true,

@@ -23,6 +23,13 @@ final class SkillStore {
   /// keys are also the repositories to look in again after a folder leaves a
   /// workspace. See `SkillLinks.plan`.
   private(set) var repositoryLinks: [String: Set<String>] = [:]
+  /// Every global target id (aliases included) a reconcile on this Mac has
+  /// planned for. A global folder keeps no ledger, so a folder that is new to
+  /// Bastion — a client it learned to serve in an update, a Claude profile
+  /// created since — would have every link already in it read as unwanted
+  /// and removed. Such a folder is seeded first, as adding a source is. Nil
+  /// before the first reconcile that records it: every folder is new then.
+  private var knownTargets: Set<String>?
 
   private(set) var catalog: [Skill] = []
   private(set) var available: Set<String> = []
@@ -44,19 +51,25 @@ final class SkillStore {
     struct Choice: Codable, Equatable { var targets: [String] }
     var choices: [String: Choice] = [:]
     var repositoryLinks: [String: [String]] = [:]
+    var knownTargets: [String]?
 
-    init(choices: [String: Choice] = [:], repositoryLinks: [String: [String]] = [:]) {
+    init(
+      choices: [String: Choice] = [:], repositoryLinks: [String: [String]] = [:],
+      knownTargets: [String]? = nil
+    ) {
       self.choices = choices
       self.repositoryLinks = repositoryLinks
+      self.knownTargets = knownTargets
     }
 
-    private enum CodingKeys: String, CodingKey { case choices, repositoryLinks }
+    private enum CodingKeys: String, CodingKey { case choices, repositoryLinks, knownTargets }
 
     init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
       choices = try container.decodeIfPresent([String: Choice].self, forKey: .choices) ?? [:]
       repositoryLinks =
         try container.decodeIfPresent([String: [String]].self, forKey: .repositoryLinks) ?? [:]
+      knownTargets = try container.decodeIfPresent([String].self, forKey: .knownTargets)
     }
   }
 
@@ -71,6 +84,8 @@ final class SkillStore {
 
   enum StoreError: LocalizedError {
     case notAFolder(String)
+    case invalidSourceName(String)
+    case sourceNameTaken(String)
     case overlapsTarget(String, String)
     case alreadyASource(String)
     case overlapsSource(String, String)
@@ -83,6 +98,10 @@ final class SkillStore {
     var errorDescription: String? {
       switch self {
       case .notAFolder(let path): "\(path) is not a folder."
+      case .invalidSourceName(let name):
+        "'\(name)' cannot be a source name: lowercase letters, digits and hyphens, starting "
+          + "with a letter or digit, up to 64 characters."
+      case .sourceNameTaken(let name): "There is already a source named '\(name)'."
       case .overlapsTarget(let path, let target):
         "\(path) overlaps \(target), where skills are linked. A source has to live elsewhere."
       case .alreadyASource(let name): "That folder is already the source '\(name)'."
@@ -141,6 +160,7 @@ final class SkillStore {
     }
     choices = selection.choices.mapValues { Set($0.targets) }
     repositoryLinks = selection.repositoryLinks.mapValues(Set.init).filter { !$0.value.isEmpty }
+    knownTargets = selection.knownTargets.map(Set.init)
     refresh()
   }
 
@@ -152,7 +172,8 @@ final class SkillStore {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     let selection = Selection(
       choices: choices.mapValues { .init(targets: $0.sorted()) },
-      repositoryLinks: repositoryLinks.mapValues { $0.sorted() })
+      repositoryLinks: repositoryLinks.mapValues { $0.sorted() },
+      knownTargets: knownTargets?.sorted())
     for (data, url) in [
       (try encoder.encode(sources), sourcesURL), (try encoder.encode(selection), skillsURL),
     ] {
@@ -176,7 +197,7 @@ final class SkillStore {
     let all: [SkillTarget]
     (all, desired, plan) = planned(
       sources: sources, catalog: catalog, available: available, choices: choices,
-      scopes: WorkspaceStore.shared.skillScopes)
+      workspaceScopes: WorkspaceStore.shared.skillScopes)
     repositoryTargets = all.filter { $0.projectKey != nil }
     let synced = home + "/.claude/skills/synced"
     accountSkills = Set(
@@ -234,20 +255,42 @@ final class SkillStore {
 
   /// What adding a folder as a source would do, seeded from the links that
   /// already point into it. Nothing is saved until `commit`.
-  func preview(adding path: String) throws -> Preview {
+  ///
+  /// `folders` scopes every skill of the new source to the repositories they
+  /// resolve to (see `SkillSource.folders`). Such a source is not seeded: its
+  /// skills belong where the folders say, so a global link found to one of
+  /// them is a link the reconcile removes, not a choice to keep.
+  ///
+  /// `name` replaces the one made from the folder's name, which for a folder
+  /// called `skills` says nothing; it becomes the first half of every skill
+  /// id in the source.
+  func preview(adding path: String, name: String? = nil, folders: [String] = []) throws
+    -> Preview
+  {
     let expanded = (path as NSString).expandingTildeInPath
     guard fs.isDirectory(expanded) else { throw StoreError.notAFolder(expanded) }
+    // First: every check below is about a NEW source, and an existing one
+    // must still reach `setFolders` — even one whose own folders now hold a
+    // target inside it, which `overlapsTarget` would refuse.
+    let candidate = fs.canonical(expanded)
+    if let existing = sources.first(where: { !$0.retired && fs.canonical($0.path) == candidate }) {
+      throw StoreError.alreadyASource(existing.name)
+    }
+    if let name {
+      guard SkillCatalog.isValidSourceName(name) else {
+        throw StoreError.invalidSourceName(name)
+      }
+    }
+    let folders = try Self.checkedFolders(folders, fs: fs)
     let workspaces = WorkspaceStore.shared
     let repositoryTargets = SkillLinks.projectTargets(
-      keys: projectKeys(scopes: workspaces.skillScopes), fs: fs)
+      keys: projectKeys(
+        scoping(sources: sources, catalog: catalog, workspaceScopes: workspaces.skillScopes)),
+      fs: fs)
     let allExistingTargets = SkillLinks.combined(
       global: targets, project: repositoryTargets, fs: fs)
     if let target = SkillLinks.overlap(path: expanded, targets: allExistingTargets, fs: fs) {
       throw StoreError.overlapsTarget(expanded, target.path)
-    }
-    let candidate = fs.canonical(expanded)
-    if let existing = sources.first(where: { !$0.retired && fs.canonical($0.path) == candidate }) {
-      throw StoreError.alreadyASource(existing.name)
     }
     // One inside another would claim the same links twice over, and a link
     // into the inner one is a skill slot of only one of them.
@@ -258,9 +301,13 @@ final class SkillStore {
     }) {
       throw StoreError.overlapsSource(expanded, existing.name)
     }
+    if let name, sources.contains(where: { $0.name == name }) {
+      throw StoreError.sourceNameTaken(name)
+    }
     let source = SkillSource(
-      name: SkillCatalog.defaultSourceName(for: expanded, taken: Set(sources.map(\.name))),
-      path: expanded, kind: SkillCatalog.kind(of: expanded, fs: fs))
+      name: name
+        ?? SkillCatalog.defaultSourceName(for: expanded, taken: Set(sources.map(\.name))),
+      path: expanded, kind: SkillCatalog.kind(of: expanded, fs: fs), folders: folders)
     let skills = SkillCatalog.skills(in: source, fs: fs) ?? []
     // Global targets only, deliberately, and not `allExistingTargets`: `seed`
     // records a choice for every target in its list that already holds a
@@ -269,7 +316,8 @@ final class SkillStore {
     // scope, which is never a target `setTargets` accepts — the skill would
     // stay unscoped, and every toggle on it would throw `unknownTarget`.
     let seeded = SkillLinks.seed(
-      skills: skills, targets: targets, workspaces: workspaces.workspaces.map(\.name),
+      skills: folders.isEmpty ? skills : [], targets: targets,
+      workspaces: workspaces.workspaces.map(\.name),
       resolved: { name in
         workspaces.workspaces.first { $0.name == name }.map(workspaces.resolvedKeys) ?? []
       }, fs: fs)
@@ -282,7 +330,7 @@ final class SkillStore {
     let found = SkillCatalog.catalog(nextSources, fs: fs)
     let (_, _, plan) = planned(
       sources: nextSources, catalog: found.skills, available: found.available,
-      choices: choices.merging(seeded.choices) { $1 }, scopes: nextScopes)
+      choices: choices.merging(seeded.choices) { $1 }, workspaceScopes: nextScopes)
     return Preview(
       source: source, skills: skills, choices: seeded.choices, scopes: seeded.scopes, plan: plan)
   }
@@ -306,6 +354,31 @@ final class SkillStore {
     sources[index].retired = true
     try save()
     reconcile()
+  }
+
+  /// Replace the folders a source's skills are scoped to. Empty makes it an
+  /// ordinary source again, its skills back to their choices and workspaces.
+  func setFolders(_ name: String, _ folders: [String]) throws {
+    guard let index = sources.firstIndex(where: { $0.name == name && !$0.retired }) else {
+      throw StoreError.unknownSource(name)
+    }
+    let checked = try Self.checkedFolders(folders, fs: fs)
+    guard checked != sources[index].folders else { return }
+    sources[index].folders = checked
+    try save()
+    reconcile()
+  }
+
+  /// Folders as stored: tilde expanded, standardised, each an existing
+  /// folder, duplicates dropped, in the order given.
+  private static func checkedFolders(_ folders: [String], fs: SkillFileSystem) throws -> [String] {
+    var out: [String] = []
+    for folder in folders {
+      let path = ((folder as NSString).expandingTildeInPath as NSString).standardizingPath
+      guard path.hasPrefix("/"), fs.isDirectory(path) else { throw StoreError.notAFolder(path) }
+      if !out.contains(path) { out.append(path) }
+    }
+    return out
   }
 
   func move(_ name: String, by offset: Int) throws {
@@ -404,6 +477,7 @@ final class SkillStore {
       return
     }
     refresh()
+    if seedNewTargets() { refresh() }
     let all = allTargets()
     failures = SkillLinker.apply(plan.actions, targets: all)
     for action in plan.actions
@@ -440,6 +514,29 @@ final class SkillStore {
 
   // MARK: - Private
 
+  /// Seeds a choice for every link already in a global folder no reconcile
+  /// here has planned for, then records every folder as known. Skills scoped
+  /// to folders or a workspace are left out: their links in a global folder
+  /// are unwanted whatever the folder. Whether choices changed.
+  private func seedNewTargets() -> Bool {
+    let fresh = targets.filter { target in
+      !([target.id] + target.aliases).contains { knownTargets?.contains($0) == true }
+    }
+    knownTargets = (knownTargets ?? []).union(targets.flatMap { [$0.id] + $0.aliases })
+    guard !fresh.isEmpty else { return false }
+    let scoped = Set(WorkspaceStore.shared.skillScopes.values.joined())
+    let folderScoped = Set(sources.filter { !$0.folders.isEmpty }.map(\.name))
+    let seeded = SkillLinks.seed(
+      skills: catalog.filter { !scoped.contains($0.id) && !folderScoped.contains($0.source) },
+      targets: fresh, workspaces: [], resolved: { _ in [] }, fs: fs)
+    guard !seeded.choices.isEmpty else { return false }
+    for (skill, ids) in seeded.choices { choices[skill, default: []].formUnion(ids) }
+    hostLog(
+      "skills", .info,
+      "kept the links already in \(fresh.map(\.path).joined(separator: ", ")) as choices")
+    return true
+  }
+
   /// Every id a stored choice can resolve through: a target's own id, plus
   /// every alias that lands on the same folder — the shape `setTargets` and
   /// `set` both need to tell a live target from a vanished one.
@@ -459,14 +556,41 @@ final class SkillStore {
       }
   }
 
-  /// Every repository this reconcile looks in: those a workspace with skills
+  /// Every scope a skill can be in, by name, and the repositories each
+  /// resolves to: the workspaces with skills, and one scope per source with
+  /// `folders`, named `source:<name>`, which no workspace name can be.
+  private struct Scoping {
+    var scopes: [String: [String]]
+    var resolve: (String) -> Set<String>
+  }
+
+  static func sourceScopeName(_ source: String) -> String { "source:\(source)" }
+
+  private func scoping(
+    sources: [SkillSource], catalog: [Skill], workspaceScopes: [String: [String]]
+  ) -> Scoping {
+    var scopes = workspaceScopes
+    var keys: [String: Set<String>] = [:]
+    for source in sources where !source.retired && !source.folders.isEmpty {
+      let name = Self.sourceScopeName(source.name)
+      scopes[name] = catalog.filter { $0.source == source.name }.map(\.id)
+      // Resolved here, on every plan, rather than cached: a clone under the
+      // folders since the last plan is then linked by the next reconcile.
+      keys[name] = WorkspaceScope.projectKeys(for: source.folders, fs: fs)
+    }
+    let store = WorkspaceStore.shared
+    return Scoping(scopes: scopes) { name in
+      keys[name] ?? store.workspaces.first { $0.name == name }.map(store.resolvedKeys) ?? []
+    }
+  }
+
+  /// Every repository this reconcile looks in: those a scope with skills
   /// resolves to now, and those holding a link in the ledger. The second half
   /// is what cleans up after a folder leaves a workspace.
-  private func projectKeys(scopes: [String: [String]]) -> Set<String> {
-    let store = WorkspaceStore.shared
+  private func projectKeys(_ scoping: Scoping) -> Set<String> {
     var keys = Set(repositoryLinks.keys.compactMap(SkillLinks.projectKey(fromTargetID:)))
-    for workspace in store.workspaces where scopes[workspace.name]?.isEmpty == false {
-      keys.formUnion(store.resolvedKeys(workspace))
+    for (name, skills) in scoping.scopes where !skills.isEmpty {
+      keys.formUnion(scoping.resolve(name))
     }
     return keys
   }
@@ -475,23 +599,24 @@ final class SkillStore {
     SkillLinks.combined(
       global: targets,
       project: SkillLinks.projectTargets(
-        keys: projectKeys(scopes: WorkspaceStore.shared.skillScopes), fs: fs),
+        keys: projectKeys(
+          scoping(
+            sources: sources, catalog: catalog,
+            workspaceScopes: WorkspaceStore.shared.skillScopes)), fs: fs),
       fs: fs)
   }
 
   private func planned(
     sources: [SkillSource], catalog: [Skill], available: Set<String>,
-    choices: [String: Set<String>], scopes: [String: [String]]
+    choices: [String: Set<String>], workspaceScopes: [String: [String]]
   ) -> ([SkillTarget], SkillLinks.Desired, SkillLinks.Plan) {
-    let store = WorkspaceStore.shared
+    let scoping = scoping(sources: sources, catalog: catalog, workspaceScopes: workspaceScopes)
     let all = SkillLinks.combined(
       global: targets,
-      project: SkillLinks.projectTargets(keys: projectKeys(scopes: scopes), fs: fs),
+      project: SkillLinks.projectTargets(keys: projectKeys(scoping), fs: fs),
       fs: fs)
     let desired = SkillLinks.desired(
-      skills: catalog, choices: choices, scopes: scopes,
-      resolved: { name in store.workspaces.first { $0.name == name }.map(store.resolvedKeys) ?? []
-      },
+      skills: catalog, choices: choices, scopes: scoping.scopes, resolved: scoping.resolve,
       targets: all)
     let plan = SkillLinks.plan(
       targets: all, desired: desired, sources: sources, available: available,
@@ -516,7 +641,7 @@ extension SkillStore: SyncedStore {
 
   func syncKnownFields(_ kind: ConfigSync.Kind) -> Set<String> {
     switch kind {
-    case .skillSource: ["name", "path", "kind", "retired"]
+    case .skillSource: ["name", "path", "kind", "retired", "folders"]
     case .order: ["names"]
     default: ["targets"]
     }
@@ -532,6 +657,7 @@ extension SkillStore: SyncedStore {
       for source in sources {
         var travelling = source
         travelling.path = SyncProjection.homeRelative(source.path, home: home)
+        travelling.folders = source.folders.map { SyncProjection.homeRelative($0, home: home) }
         out[source.name] = try? JSONValue(encoding: travelling)
       }
     case .order:
@@ -592,6 +718,7 @@ extension SkillStore: SyncedStore {
       throw StoreError.unknownSource(source.name)
     }
     source.path = SyncProjection.expandingHome(source.path, home: home)
+    source.folders = source.folders.map { SyncProjection.expandingHome($0, home: home) }
     if let index { sources[index] = source } else { sources.append(source) }
   }
 
