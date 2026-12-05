@@ -66,7 +66,36 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_45_0, v1_44_0, v1_43_0, v1_42_0, v1_41_0]
+  static let releases: [Release] = [v1_46_0, v1_45_0, v1_44_0, v1_43_0, v1_42_0]
+
+  // swift-format-ignore
+  private static let v1_46_0: Release = Release(
+    version: "1.46.0",
+    date: "2026-12-05",
+    sections: [
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "One set of skills folders for every skill.",
+            body: [
+              "Settings › Skills now opens with a single row, \"Link skills into\", and every skill follows it, so each agent you tick sees the same skills. A skill can still have folders of its own, or be switched off, from its row's menu, where it shows a tag naming them. Your current choices carry over unchanged: the folders most skills were in become the default, and the rest keep theirs. Description warnings now sit behind an icon instead of a line on every row. `update_skill` sets the default when given no skill id, and `follow_default` returns a skill to it.",
+            ]),
+        ]),
+      Section(
+        name: "Fixed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 1,
+            headline: "Skill source order across Macs.",
+            body: [
+              "The order of skill sources, which decides which of two same-named skills wins, is now kept when another Mac receives them for the first time. It could come back in alphabetical order.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_45_0: Release = Release(
@@ -187,76 +216,6 @@ nonisolated enum Changelog {
             headline: "Grok Build trusts a folder when Bastion writes its project file.",
             body: [
               "A session then reads that file without a separate trust step. A folder already marked untrusted is left that way, and the grant is removed when the project file goes.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  private static let v1_41_0: Release = Release(
-    version: "1.41.0",
-    date: "2026-11-29",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Workspace profiles reach Codex, Grok Build and Antigravity CLI.",
-            body: [
-              "Bastion sets up project configuration for these clients alongside Claude Code. It keeps tokens outside the repository, excludes its own config files from Git, and leaves existing project configuration alone.",
-            ]),
-          Entry(
-            ordinal: 1,
-            headline: "Choose where a workspace profile is also global.",
-            body: [
-              "Use the globe menu next to a profile to make it available in every folder for selected clients, including Claude Desktop.",
-            ]),
-          Entry(
-            ordinal: 2,
-            headline: "Grok Build has its own client setup.",
-            body: [
-              "Bastion writes Grok's configuration directly. The bridge also accepts `--token-file` for clients that use it to connect from a project.",
-            ]),
-        ]),
-      Section(
-        name: "Fixed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 3,
-            headline: "OAuth refusals are visible in the browser.",
-            body: [
-              "The callback page tells you when sign-in was refused.",
-            ]),
-          Entry(
-            ordinal: 4,
-            headline: "Sync preserves held records and encryption keys.",
-            body: [
-              "An older version can no longer delete a held record, and a first push stops if the local encryption key cannot be read.",
-            ]),
-          Entry(
-            ordinal: 5,
-            headline: "Custom servers validate their write gate.",
-            body: [
-              "Bastion rejects a gate that names a variable the server definition does not declare.",
-            ]),
-        ]),
-      Section(
-        name: "Security",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 6,
-            headline: "A client config holding Bastion's token is never readable by another user, even for a moment.",
-            body: [
-              "Writing a client's config used to stage the new file at the default mode and set 0600 only after swapping it in, and a swap hands the new file the old one's mode: a 0644 `mcp.json` held the new token at 0644 from the swap until the chmod after it. The staged file is now created 0600, and an existing config is made 0600 before the swap. From swift-mcp-kit 1.11.0, which took this from Cupertino.",
-            ]),
-          Entry(
-            ordinal: 7,
-            headline: "OAuth checks the destinations it contacts.",
-            body: [
-              "Token, registration and revocation endpoints follow the same internal-address rules as discovery.",
             ]),
         ]),
     ])

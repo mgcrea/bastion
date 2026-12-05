@@ -4,10 +4,12 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.45.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.46.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
-## [Unreleased]
+## [1.46.0] - 2026-12-05
+
+**Tick once, every skill follows.** One row of checkboxes now decides which agents see your skills, and a skill can still keep folders of its own.
 
 ### Changed
 
