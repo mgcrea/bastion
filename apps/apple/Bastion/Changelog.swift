@@ -66,7 +66,25 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_46_0, v1_45_0, v1_44_0, v1_43_0, v1_42_0]
+  static let releases: [Release] = [v1_46_1, v1_46_0, v1_45_0, v1_44_0, v1_43_0]
+
+  // swift-format-ignore
+  private static let v1_46_1: Release = Release(
+    version: "1.46.1",
+    date: "2026-12-05",
+    sections: [
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Description warnings, in one place.",
+            body: [
+              "A description over the Agent Skills standard's 1,024 characters loads fine in Claude Code and Grok Build, and only a stricter client reading `~/.agents/skills` may skip it. Settings › Skills no longer marks every such skill with an icon whose explanation never appeared; the Shared section lists them once, with their lengths.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_46_0: Release = Release(
@@ -198,24 +216,6 @@ nonisolated enum Changelog {
             headline: "Clearer errors when nothing answers at a loopback address.",
             body: [
               "Bastion says the app is probably not open, or that it was opened and its MCP server never answered.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  private static let v1_42_0: Release = Release(
-    version: "1.42.0",
-    date: "2026-11-30",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Grok Build trusts a folder when Bastion writes its project file.",
-            body: [
-              "A session then reads that file without a separate trust step. A folder already marked untrusted is left that way, and the grant is removed when the project file goes.",
             ]),
         ]),
     ])

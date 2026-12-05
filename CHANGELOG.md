@@ -4,8 +4,20 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.46.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.46.1` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
+
+## [1.46.1] - 2026-12-05
+
+**Quieter skills list.** Long-description warnings move out of the skill rows into one line under Shared, the only folder they concern.
+
+### Changed
+
+- **Description warnings, in one place.** A description over the Agent Skills standard's
+  1,024 characters loads fine in Claude Code and Grok Build, and only a stricter client
+  reading `~/.agents/skills` may skip it. Settings › Skills no longer marks every such skill
+  with an icon whose explanation never appeared; the Shared section lists them once, with
+  their lengths.
 
 ## [1.46.0] - 2026-12-05
 
