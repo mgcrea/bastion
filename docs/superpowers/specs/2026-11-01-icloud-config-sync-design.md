@@ -137,7 +137,20 @@ Each value is a small JSON envelope:
   already moves the items.
 - `v` is the envelope version. A Mac that meets a higher `v` than it knows
   leaves that key alone and says "updated on a newer Bastion" in the status
-  line, rather than decoding it lossily and writing it back.
+  line, rather than decoding it lossily and writing it back. The version is
+  per kind (`ConfigSync.Kind.version`), so a kind whose meaning changes bumps
+  only its own. Skill choices are version 2 since 1.46: a skill with no
+  choice follows the default, which travels as the choice `*`, rather than
+  being off, and an off skill is an empty list. An older Mac leaves those
+  keys alone instead of reading a default-following skill's tombstone as
+  "off" and unlinking it; it keeps its links until it updates. A version 1
+  choice arriving at 1.46 is read with the old meaning: a tombstone is off.
+- **The source order is passed before the sources** (`ConfigSyncEngine.kinds`),
+  and a source new on a Mac is inserted where the agreed order puts it
+  (`SkillLinks.inserting`). Until 1.46 the sources came first and were
+  appended in the order their ids sort; that order then read as a local edit,
+  newer than the incoming one, and won. Measured 2026-12-05: eva's first sync
+  of eight sources reset both Macs to alphabetical order.
 - **An older Bastion never deletes what it does not understand.** An older
   build drops catalog ids it does not ship (`ServerStore.resolve`) and fields
   it does not know. Neither may sync as a deletion or as a rewrite: a remote

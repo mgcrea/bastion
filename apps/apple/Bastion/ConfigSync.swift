@@ -63,7 +63,9 @@ nonisolated enum JSONValue: Codable, Hashable, Sendable {
 /// values".
 nonisolated enum ConfigSync {
   /// The envelope version this build writes and understands. A higher one is
-  /// left alone, never decoded lossily and written back.
+  /// left alone, never decoded lossily and written back. Per kind, through
+  /// `Kind.version`: a kind whose meaning changed bumps its own, so an older
+  /// build leaves only that kind alone and keeps syncing the rest.
   static let version = 1
   /// How long a deletion is remembered, so a Mac that was offline for a while
   /// does not push back what was deleted elsewhere.
@@ -76,6 +78,13 @@ nonisolated enum ConfigSync {
     /// One entity, id `skillsources`: the source order, which decides which
     /// skill wins a name clash.
     case order
+
+    /// The envelope version this build writes for the kind, and the highest
+    /// it applies. `skillChoice` is 2 since 1.46: a skill with no choice
+    /// follows the default (the entity `*`) rather than being off, and an
+    /// off skill is an empty list. Read as version 1, a default-following
+    /// skill's tombstone would unlink it on an older Mac.
+    var version: Int { self == .skillChoice ? 2 : ConfigSync.version }
   }
 
   /// `<kind>/<16 hex digits>`. A profile id or a path can pass the store's
@@ -209,7 +218,7 @@ nonisolated enum ConfigSync {
       let local = input.local[id]
       let remote = input.remote[id]
       let snap = input.snapshot[id]
-      if let remote, remote.v > version {
+      if let remote, remote.v > input.kind.version {
         plan.newer.append(id)
         continue
       }
@@ -257,13 +266,14 @@ nonisolated enum ConfigSync {
           ? nil : remote
       } else if let snap, snap.entity != nil {
         incoming = Envelope(
-          v: version, kind: input.kind, id: id, at: snap.at, from: snap.from, deleted: true,
+          v: input.kind.version, kind: input.kind, id: id, at: snap.at, from: snap.from,
+          deleted: true,
           entity: nil, was: nil)
       } else {
         incoming = nil
       }
       let outgoing = Envelope(
-        v: version, kind: input.kind, id: id, at: input.localAt, from: input.mac,
+        v: input.kind.version, kind: input.kind, id: id, at: input.localAt, from: input.mac,
         deleted: local == nil, entity: local.map { carryForward($0, snap?.carry ?? [:]) },
         was: nil)
 

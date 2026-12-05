@@ -7,6 +7,24 @@ Notable changes to this repository. The format follows
 The signed macOS app is tagged per release, `app-v1.45.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
+## [Unreleased]
+
+### Changed
+
+- **One set of skills folders for every skill.** Settings › Skills now opens with a single
+  row, "Link skills into", and every skill follows it, so each agent you tick sees the same
+  skills. A skill can still have folders of its own, or be switched off, from its row's
+  menu, where it shows a tag naming them. Your current choices carry over unchanged: the
+  folders most skills were in become the default, and the rest keep theirs. Description
+  warnings now sit behind an icon instead of a line on every row. `update_skill` sets the
+  default when given no skill id, and `follow_default` returns a skill to it.
+
+### Fixed
+
+- **Skill source order across Macs.** The order of skill sources, which decides which of two
+  same-named skills wins, is now kept when another Mac receives them for the first time.
+  It could come back in alphabetical order.
+
 ## [1.45.0] - 2026-12-05
 
 **Skills where they belong.** A skill source can be limited to the repositories it is for, without a workspace, and skills now reach Grok Build and Antigravity too.

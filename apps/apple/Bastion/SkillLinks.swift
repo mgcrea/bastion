@@ -251,6 +251,101 @@ nonisolated enum SkillLinks {
     return next
   }
 
+  // MARK: - The default
+
+  /// The id the default travels under among the synced skill choices. Every
+  /// skill id holds a ':' ('<source>:<skill>'), so none can be this.
+  static let defaultChoiceID = "*"
+
+  /// What each skill is linked into: its override when it has one, the
+  /// default otherwise. An empty override is a skill switched off.
+  static func effective(
+    ids: [String], overrides: [String: Set<String>], default fallback: Set<String>
+  ) -> [String: Set<String>] {
+    var out: [String: Set<String>] = [:]
+    for id in ids { out[id] = overrides[id] ?? fallback }
+    return out
+  }
+
+  /// The override to store for a skill wanted in `targets`: none when that is
+  /// the default, so the skill keeps following it.
+  static func override(_ targets: Set<String>, default fallback: Set<String>) -> Set<String>? {
+    targets == fallback ? nil : targets
+  }
+
+  /// Choices from before the default (1.45 and earlier, where a skill with no
+  /// choice was off) as a default and overrides that link exactly the same.
+  /// The default is the set most of `eligible` (the skills that can follow it)
+  /// were linked into; every skill linked otherwise, off included, keeps its
+  /// set as an override. Deterministic, so two Macs migrating the same synced
+  /// choices agree.
+  static func migrated(choices: [String: Set<String>], eligible: Set<String>) -> (
+    default: Set<String>, overrides: [String: Set<String>]
+  ) {
+    var counts: [[String]: Int] = [:]
+    let counted = eligible.isEmpty ? Set(choices.keys) : eligible
+    for id in counted { counts[(choices[id] ?? []).sorted(), default: 0] += 1 }
+    let winner =
+      counts.max { a, b in
+        if a.value != b.value { return a.value < b.value }
+        if a.key.count != b.key.count { return a.key.count < b.key.count }
+        return a.key.joined(separator: "\n") > b.key.joined(separator: "\n")
+      }?.key ?? []
+    let fallback = Set(winner)
+    var overrides: [String: Set<String>] = [:]
+    for id in eligible.union(choices.keys) {
+      // A choice for a skill that cannot follow the default (scoped, or from
+      // a source this Mac cannot read) is kept as it was; a skill with no
+      // choice was off.
+      let had = choices[id] ?? []
+      if had != fallback, choices[id] != nil || eligible.contains(id) { overrides[id] = had }
+    }
+    return (fallback, overrides)
+  }
+
+  /// A global folder seen for the first time that already holds links
+  /// (`seeded`: skill id → the fresh folders linking it). The folder joins
+  /// the default when it links at least half of the skills following the
+  /// default; otherwise each skill linked there keeps that link through an
+  /// override. Nothing already linked is unlinked either way.
+  static func adopting(
+    seeded: [String: Set<String>], overrides: [String: Set<String>], default fallback: Set<String>,
+    followers: [String]
+  ) -> (default: Set<String>, overrides: [String: Set<String>]) {
+    var nextDefault = fallback
+    for target in Set(seeded.values.joined()) {
+      let linked = followers.filter { seeded[$0]?.contains(target) == true }.count
+      if !followers.isEmpty, linked * 2 >= followers.count { nextDefault.insert(target) }
+    }
+    var next = overrides
+    for (id, targets) in seeded {
+      // `nextDefault` only grows, so this never drops what the skill had.
+      let wanted = (overrides[id] ?? nextDefault).union(targets)
+      next[id] = override(wanted, default: nextDefault)
+    }
+    return (nextDefault, next)
+  }
+
+  /// A source arriving from another Mac goes where the agreed order puts it,
+  /// before the first source here that order ranks after it, rather than at
+  /// the end. Appended, a first sync would leave the sources in the order
+  /// their ids sort, and that order, read as an edit here, would win over the
+  /// one it came with.
+  static func inserting(_ source: SkillSource, into sources: [SkillSource], order: [String])
+    -> [SkillSource]
+  {
+    var out = sources
+    guard let rank = order.firstIndex(of: source.name) else {
+      out.append(source)
+      return out
+    }
+    let index = out.firstIndex { other in
+      order.firstIndex(of: other.name).map { $0 > rank } ?? false
+    }
+    out.insert(source, at: index ?? out.endIndex)
+    return out
+  }
+
   static func desired(
     skills: [Skill], choices: [String: Set<String>], scopes: [String: [String]],
     resolved: (String) -> Set<String>, targets: [SkillTarget]
