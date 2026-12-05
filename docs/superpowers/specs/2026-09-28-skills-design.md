@@ -418,7 +418,7 @@ Each is a probe against the real client, recorded in this file as "measured
 - A real plan through the real tools, writing nothing: `make app`, then run
   the Debug binary (`apps/apple/.build/Build/Products/Debug/Bastion.app/Contents/MacOS/Bastion`)
   with `-gatewayPort <free port> -reconcileSkills NO -iCloudSyncEnabled NO
-  -autoWireClients NO`, and call `upsert_skill_source` / `list_skills` on
+-autoWireClients NO`, and call `upsert_skill_source` / `list_skills` on
   `/s/local/bastion` with the token in
   `~/Library/Application Support/io.mgcrea.bastion.debug/dev-token`. With
   linking off a source is saved and its whole `planned` list returned, but no

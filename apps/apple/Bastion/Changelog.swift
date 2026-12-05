@@ -66,7 +66,48 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_44_0, v1_43_0, v1_42_0, v1_41_0, v1_40_1]
+  static let releases: [Release] = [v1_45_0, v1_44_0, v1_43_0, v1_42_0, v1_41_0]
+
+  // swift-format-ignore
+  private static let v1_45_0: Release = Release(
+    version: "1.45.0",
+    date: "2026-12-05",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Skill sources scoped to folders.",
+            body: [
+              "A skill source can be limited to a set of folders. Its skills are linked into the repositories those folders resolve to, and into no global skills folder. A release runbook for one app no longer needs a workspace made just to hold it. Choose the folders from the source's menu in Settings › Skills, or pass `folders` to `upsert_skill_source`.",
+            ]),
+          Entry(
+            ordinal: 1,
+            headline: "Grok Build and Antigravity skills folders.",
+            body: [
+              "Skills can be switched on for `~/.grok/skills` and `~/.gemini/config/skills` when those apps are installed. When Bastion first sees one of these folders, a skill already linked there stays switched on for it.",
+            ]),
+          Entry(
+            ordinal: 2,
+            headline: "Name a skill source.",
+            body: [
+              "`upsert_skill_source` takes a `name`, so a source whose folder is called `skills` no longer has to be listed as `skills-2`.",
+            ]),
+        ]),
+      Section(
+        name: "Fixed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 3,
+            headline: "Synced settings a Mac learns after an update.",
+            body: [
+              "A setting written by a newer Bastion on another Mac is now applied once this Mac updates, instead of waiting for the next change to it.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_44_0: Release = Release(
@@ -216,24 +257,6 @@ nonisolated enum Changelog {
             headline: "OAuth checks the destinations it contacts.",
             body: [
               "Token, registration and revocation endpoints follow the same internal-address rules as discovery.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  private static let v1_40_1: Release = Release(
-    version: "1.40.1",
-    date: "2026-11-28",
-    sections: [
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Client setup uses swift-mcp-kit's configuration tools.",
-            body: [
-              "When Bastion updates Codex, it still preserves comments and formatting outside its own entries.",
             ]),
         ]),
     ])

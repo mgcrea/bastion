@@ -4,10 +4,12 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.44.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.45.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
-## [Unreleased]
+## [1.45.0] - 2026-12-05
+
+**Skills where they belong.** A skill source can be limited to the repositories it is for, without a workspace, and skills now reach Grok Build and Antigravity too.
 
 ### Added
 
@@ -18,6 +20,16 @@ are taken from this file, which is the curated summary.
   `upsert_skill_source`.
 - **Grok Build and Antigravity skills folders.** Skills can be switched on for
   `~/.grok/skills` and `~/.gemini/config/skills` when those apps are installed.
+  When Bastion first sees one of these folders, a skill already linked there stays switched
+  on for it.
+- **Name a skill source.** `upsert_skill_source` takes a `name`, so a source whose folder is
+  called `skills` no longer has to be listed as `skills-2`.
+
+### Fixed
+
+- **Synced settings a Mac learns after an update.** A setting written by a newer Bastion on
+  another Mac is now applied once this Mac updates, instead of waiting for the next change
+  to it.
 
 ## [1.44.0] - 2026-12-02
 
