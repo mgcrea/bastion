@@ -524,6 +524,11 @@ struct SkillsCheck {
     check(
       "anything else is kept as an override",
       SkillLinks.override(["shared"], default: both) == ["shared"])
+    check("off is kept even when the default is empty", SkillLinks.override([], default: []) == [])
+    check(
+      "a new default prunes overrides equal to it, but not off",
+      SkillLinks.pruned(["g:a": both, "g:b": [], "g:c": ["grok"]], default: both)
+        == ["g:b": [], "g:c": ["grok"]])
     check("no skill id can be the default's", !SkillLinks.defaultChoiceID.contains(":"))
   }
 
@@ -534,7 +539,8 @@ struct SkillsCheck {
       "g:a": three, "g:b": three, "g:c": three, "g:d": ["claude-code"], "x:scoped": ["shared"],
     ]
     let eligible: Set<String> = ["g:a", "g:b", "g:c", "g:d", "g:off"]
-    let (fallback, overrides) = SkillLinks.migrated(choices: choices, eligible: eligible)
+    let (migratedDefault, overrides) = SkillLinks.migrated(choices: choices, eligible: eligible)
+    let fallback = migratedDefault ?? []
     check("the default is the set most skills were linked into", fallback == three)
     let before = eligible.reduce(into: [String: Set<String>]()) { $0[$1] = choices[$1] ?? [] }
     let after = SkillLinks.effective(ids: Array(eligible), overrides: overrides, default: fallback)
@@ -549,9 +555,17 @@ struct SkillsCheck {
     let again = SkillLinks.migrated(
       choices: ["g:b": ["grok"], "g:a": ["shared"]], eligible: ["g:b", "g:a"])
     check("a tie is broken the same way on every Mac", tie.default == again.default)
+    let none = SkillLinks.migrated(choices: [:], eligible: ["g:a"])
     check(
-      "nothing to migrate gives an empty default",
-      SkillLinks.migrated(choices: [:], eligible: []).default == [])
+      "no choices: no default yet, and nothing kept", none.default == nil && none.overrides.isEmpty)
+    // Two Macs, one missing a source: the same synced choices, other catalogs.
+    let here = SkillLinks.migrated(choices: choices, eligible: eligible)
+    let there = SkillLinks.migrated(choices: choices, eligible: ["g:a"])
+    check("Macs with different catalogs agree on the default", here.default == there.default)
+    check(
+      "and on every synced choice they keep",
+      here.overrides.filter { choices[$0.key] != nil }
+        == there.overrides.filter { choices[$0.key] != nil })
   }
 
   static func aFreshFolderIsAdopted() {

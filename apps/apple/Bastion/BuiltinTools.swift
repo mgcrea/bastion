@@ -1186,14 +1186,34 @@ enum BuiltinTools {
 
   private static func updateSkill(_ arguments: [String: Any]) throws -> Any {
     let store = SkillStore.shared
+    // Strict, because a call that loses its id changes the default, which
+    // moves every skill: a misspelt or mistyped key is refused, not dropped.
+    let allowed: Set<String> = ["id", "targets", "follow_default"]
+    if let unknown = arguments.keys.sorted().first(where: { !allowed.contains($0) }) {
+      throw ToolError.badArgument(name: unknown, expected: "one of id, targets, follow_default")
+    }
+    if let given = arguments["id"], !(given is String) {
+      throw ToolError.badArgument(name: "id", expected: "a skill id string")
+    }
+    if let given = arguments["targets"], !(given is [String]) {
+      throw ToolError.badArgument(name: "targets", expected: "an array of target ids")
+    }
+    if let given = arguments["follow_default"], !(given is Bool) {
+      throw ToolError.badArgument(name: "follow_default", expected: "a boolean")
+    }
+    let id = arguments["id"] as? String
     let targets = arguments["targets"] as? [String]
     let reset = arguments["follow_default"] as? Bool == true
+    if reset, id == nil || targets != nil {
+      throw ToolError.badArgument(
+        name: "follow_default", expected: "true with an id and no targets")
+    }
     guard targets != nil || reset else {
       throw ToolError.badArgument(
         name: "targets", expected: "an array of target ids, or follow_default with an id")
     }
     var result: [String: Any]
-    if let id = arguments["id"] as? String {
+    if let id {
       try store.setTargets(id, reset ? nil : targets.map(Set.init))
       result = [
         "id": id, "targets": store.targets(of: id), "follows_default": !store.overrides(id),

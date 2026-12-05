@@ -268,39 +268,48 @@ nonisolated enum SkillLinks {
   }
 
   /// The override to store for a skill wanted in `targets`: none when that is
-  /// the default, so the skill keeps following it.
+  /// the default, so the skill keeps following it. Off is always kept: a
+  /// skill switched off stays off when a folder is added to the default.
   static func override(_ targets: Set<String>, default fallback: Set<String>) -> Set<String>? {
-    targets == fallback ? nil : targets
+    targets == fallback && !targets.isEmpty ? nil : targets
   }
 
   /// Choices from before the default (1.45 and earlier, where a skill with no
   /// choice was off) as a default and overrides that link exactly the same.
-  /// The default is the set most of `eligible` (the skills that can follow it)
-  /// were linked into; every skill linked otherwise, off included, keeps its
-  /// set as an override. Deterministic, so two Macs migrating the same synced
-  /// choices agree.
+  ///
+  /// The default is the set the most choices name, counted over the choices
+  /// alone: they are synced, so every Mac migrating them agrees, whatever its
+  /// own catalog holds. Every other choice is kept as an override, and every
+  /// skill in `eligible` (those that can follow the default) with no choice
+  /// was off and stays off. No choices at all: no default yet, and nothing
+  /// to keep, so the first folder ticked links every skill.
   static func migrated(choices: [String: Set<String>], eligible: Set<String>) -> (
-    default: Set<String>, overrides: [String: Set<String>]
+    default: Set<String>?, overrides: [String: Set<String>]
   ) {
     var counts: [[String]: Int] = [:]
-    let counted = eligible.isEmpty ? Set(choices.keys) : eligible
-    for id in counted { counts[(choices[id] ?? []).sorted(), default: 0] += 1 }
-    let winner =
-      counts.max { a, b in
+    for targets in choices.values where !targets.isEmpty {
+      counts[targets.sorted(), default: 0] += 1
+    }
+    guard
+      let winner = counts.max(by: { a, b in
         if a.value != b.value { return a.value < b.value }
         if a.key.count != b.key.count { return a.key.count < b.key.count }
         return a.key.joined(separator: "\n") > b.key.joined(separator: "\n")
-      }?.key ?? []
+      })?.key
+    else { return (nil, [:]) }
     let fallback = Set(winner)
     var overrides: [String: Set<String>] = [:]
-    for id in eligible.union(choices.keys) {
-      // A choice for a skill that cannot follow the default (scoped, or from
-      // a source this Mac cannot read) is kept as it was; a skill with no
-      // choice was off.
-      let had = choices[id] ?? []
-      if had != fallback, choices[id] != nil || eligible.contains(id) { overrides[id] = had }
-    }
+    for (id, targets) in choices where targets != fallback { overrides[id] = targets }
+    for id in eligible where choices[id] == nil { overrides[id] = [] }
     return (fallback, overrides)
+  }
+
+  /// The overrides left once the default becomes `next`: one that now says
+  /// what the default says is no override, unless it is off.
+  static func pruned(_ overrides: [String: Set<String>], default next: Set<String>)
+    -> [String: Set<String>]
+  {
+    overrides.filter { override($0.value, default: next) != nil }
   }
 
   /// A global folder seen for the first time that already holds links

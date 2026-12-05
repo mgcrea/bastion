@@ -283,8 +283,13 @@ nonisolated enum ConfigSync {
       case (true, nil):
         plan.push.append(outgoing)
       case (_, let incoming?):
+        // An older version's envelope can mean something else in the same
+        // shape (a version 1 skill choice's tombstone is "off", where no
+        // choice here follows the default), so it is applied, never adopted.
         let same =
-          (incoming.deleted ? nil : incoming.entity.map { known($0, input.knownFields) }) == local
+          incoming.v == input.kind.version
+          && (incoming.deleted ? nil : incoming.entity.map { known($0, input.knownFields) })
+            == local
         // Older than the version this Mac already agreed: a Mac that wrote
         // its key before it had seen the cloud. The key-value store keeps the
         // last write per key, not the latest version, so the newer one is

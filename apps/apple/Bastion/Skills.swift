@@ -23,6 +23,11 @@ final class SkillStore {
   /// The skills folders every skill of a source without folders is linked
   /// into, unless it overrides them.
   private(set) var defaultTargets: Set<String> = []
+  /// Whether a default has been set at all: by a migration of choices, by a
+  /// folder ticked here, by a folder adopted, or by another Mac. Until then
+  /// none is synced, so a Mac that never linked a skill cannot push an empty
+  /// default that unlinks every skill on the others.
+  private var defaultKnown = false
   /// Set while the choices read from disk predate the default: migrated once
   /// the catalog is known, and written by the next save.
   private var needsDefault = false
@@ -61,29 +66,34 @@ final class SkillStore {
   struct Selection: Codable, Equatable {
     struct Choice: Codable, Equatable { var targets: [String] }
     var choices: [String: Choice] = [:]
-    /// Nil in a file written before 1.46, whose choices are migrated.
+    /// Nil until a default is set (`SkillStore.defaultKnown`).
     var defaultTargets: [String]?
+    /// True once `choices` holds overrides of the default. Absent in a file
+    /// written before 1.46, whose choices are migrated.
+    var overrides: Bool?
     var repositoryLinks: [String: [String]] = [:]
     var knownTargets: [String]?
 
     init(
-      choices: [String: Choice] = [:], defaultTargets: [String]? = nil,
+      choices: [String: Choice] = [:], defaultTargets: [String]? = nil, overrides: Bool? = nil,
       repositoryLinks: [String: [String]] = [:], knownTargets: [String]? = nil
     ) {
       self.choices = choices
       self.defaultTargets = defaultTargets
+      self.overrides = overrides
       self.repositoryLinks = repositoryLinks
       self.knownTargets = knownTargets
     }
 
     private enum CodingKeys: String, CodingKey {
-      case choices, defaultTargets, repositoryLinks, knownTargets
+      case choices, defaultTargets, overrides, repositoryLinks, knownTargets
     }
 
     init(from decoder: Decoder) throws {
       let container = try decoder.container(keyedBy: CodingKeys.self)
       choices = try container.decodeIfPresent([String: Choice].self, forKey: .choices) ?? [:]
       defaultTargets = try container.decodeIfPresent([String].self, forKey: .defaultTargets)
+      overrides = try container.decodeIfPresent(Bool.self, forKey: .overrides)
       repositoryLinks =
         try container.decodeIfPresent([String: [String]].self, forKey: .repositoryLinks) ?? [:]
       knownTargets = try container.decodeIfPresent([String].self, forKey: .knownTargets)
@@ -178,7 +188,8 @@ final class SkillStore {
     }
     choices = selection.choices.mapValues { Set($0.targets) }
     defaultTargets = Set(selection.defaultTargets ?? [])
-    needsDefault = selection.defaultTargets == nil
+    defaultKnown = selection.defaultTargets != nil
+    needsDefault = selection.overrides != true
     repositoryLinks = selection.repositoryLinks.mapValues(Set.init).filter { !$0.value.isEmpty }
     knownTargets = selection.knownTargets.map(Set.init)
     refresh()
@@ -193,7 +204,9 @@ final class SkillStore {
     needsDefault = false
     let (fallback, overrides) = SkillLinks.migrated(
       choices: choices, eligible: Set(followingIDs()))
+    guard let fallback else { return }
     defaultTargets = fallback
+    defaultKnown = true
     choices = overrides
     hostLog(
       "skills", .info,
@@ -210,7 +223,8 @@ final class SkillStore {
     encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
     let selection = Selection(
       choices: choices.mapValues { .init(targets: $0.sorted()) },
-      defaultTargets: needsDefault ? nil : defaultTargets.sorted(),
+      defaultTargets: defaultKnown ? defaultTargets.sorted() : nil,
+      overrides: needsDefault ? nil : true,
       repositoryLinks: repositoryLinks.mapValues { $0.sorted() },
       knownTargets: knownTargets?.sorted())
     for (data, url) in [
@@ -322,8 +336,8 @@ final class SkillStore {
 
   private func replaceDefault(_ next: Set<String>) throws {
     defaultTargets = next
-    // An override that now says what the default says is no override.
-    choices = choices.filter { $0.value != next }
+    defaultKnown = true
+    choices = SkillLinks.pruned(choices, default: next)
     try save()
     reconcile()
   }
@@ -629,6 +643,7 @@ final class SkillStore {
       seeded: seeded.choices, overrides: choices, default: defaultTargets,
       followers: following.filter { choices[$0] == nil })
     let joined = adopted.default.subtracting(defaultTargets)
+    if !joined.isEmpty { defaultKnown = true }
     defaultTargets = adopted.default
     choices = adopted.overrides
     hostLog(
@@ -772,9 +787,9 @@ extension SkillStore: SyncedStore {
       for (skill, targets) in choices {
         out[skill] = try? JSONValue(encoding: Choice(targets: targets.sorted()))
       }
-      // Not before the migration: an empty default pushed then would reach
-      // the other Macs as everything switched off.
-      if !needsDefault {
+      // Not before a default is set: an empty one pushed then would reach
+      // the other Macs as every skill switched off.
+      if !needsDefault, defaultKnown {
         out[SkillLinks.defaultChoiceID] = try? JSONValue(
           encoding: Choice(targets: defaultTargets.sorted()))
       }
@@ -858,9 +873,9 @@ extension SkillStore: SyncedStore {
     let targets = try envelope.entity.map { Set(try $0.decode(Choice.self).targets) }
     if envelope.id == SkillLinks.defaultChoiceID {
       guard let targets, !envelope.deleted else { return }
-      needsDefault = false
       defaultTargets = targets
-      choices = choices.filter { $0.value != targets }
+      defaultKnown = true
+      choices = SkillLinks.pruned(choices, default: targets)
       return
     }
     // Version 1, from a Mac before 1.46: no choice there meant off.
@@ -869,6 +884,9 @@ extension SkillStore: SyncedStore {
       choices[envelope.id] = legacy ? [] : nil
       return
     }
-    choices[envelope.id] = SkillLinks.override(targets, default: defaultTargets)
+    // As it arrived, even when it equals the default here: stored otherwise,
+    // this Mac and the one that wrote it would differ with nothing left in
+    // the cloud to bring them together.
+    choices[envelope.id] = targets
   }
 }

@@ -150,7 +150,13 @@ Each value is a small JSON envelope:
   (`SkillLinks.inserting`). Until 1.46 the sources came first and were
   appended in the order their ids sort; that order then read as a local edit,
   newer than the incoming one, and won. Measured 2026-12-05: eva's first sync
-  of eight sources reset both Macs to alphabetical order.
+  of eight sources reset both Macs to alphabetical order. Still open: a Mac
+  that already has sources of its own, with a `skill-sources.json` newer than
+  the incoming order, wins the order merge as before, so the incoming order is
+  never applied and its sources arrive appended, in id order.
+- **A choice arriving with an older version is applied, never adopted**
+  (`ConfigSync.plan`'s `same`): the same shape can mean something else there,
+  as a version 1 skill choice's tombstone means "off".
 - **An older Bastion never deletes what it does not understand.** An older
   build drops catalog ids it does not ship (`ServerStore.resolve`) and fields
   it does not know. Neither may sync as a deletion or as a rewrite: a remote

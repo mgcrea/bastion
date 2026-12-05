@@ -4016,6 +4016,18 @@ struct UnitCheck {
         localAt: stamp(0), now: mergeNow, knownFields: ["targets"], localMissing: false))
     check("a choice is written as version 2", pushed.push.first?.v == 2)
     check("the other kinds still write version 1", ConfigSync.Kind.workspace.version == 1)
+    // A 1.45 Mac switched a skill off: a version 1 tombstone, while the skill
+    // follows the default here, so there is no choice here either.
+    var off = remote(nil, at: stamp(5), v: 1)
+    off.kind = .skillChoice
+    let legacy = ConfigSync.plan(
+      .init(
+        kind: .skillChoice, local: [:], remote: ["w": off],
+        snapshot: [:], mac: "Here", localAt: stamp(0),
+        now: mergeNow, knownFields: ["targets"], localMissing: false))
+    check(
+      "an older Mac's tombstone is applied, not adopted, though nothing is here",
+      legacy.apply.count == 1 && legacy.adopt.isEmpty)
   }
 
   static func reviewFixes() {

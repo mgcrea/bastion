@@ -152,12 +152,21 @@ shares that target too.
   changing the default drops the overrides that now equal it. The point is
   that every agent's folder holds the same skills, set once; an override is
   the exception, and sits in a skill row's menu.
-- **Migration.** A `skills.json` without `defaultTargets` (1.45 and earlier,
-  where a skill with no choice was off) is migrated once the catalog is read
-  (`SkillLinks.migrated`): the default is the set most following skills were
-  linked into, and every skill linked otherwise, off included, keeps its set
-  as an override, so nothing is linked differently. Ties break the same way
-  on every Mac.
+- **Migration.** A `skills.json` without `"overrides": true` (1.45 and
+  earlier, where a skill with no choice was off) is migrated once the catalog
+  is read (`SkillLinks.migrated`). The default is the set the most choices
+  name, counted over the choices alone: they are synced, so two Macs with
+  different catalogs still agree. Every other choice becomes an override, and
+  every skill that could follow the default but had no choice is kept off, so
+  nothing is linked differently. With no choices at all there is no default
+  yet (`defaultTargets` absent), and the first folder ticked links every skill.
+- **Off is always explicit.** An empty override is kept even when the default
+  is empty, so adding a folder to the default never links a skill switched
+  off. Overrides equal to a new default are dropped, but not off ones.
+- **No default is synced until one is set** (migrated, ticked, adopted from a
+  folder, or received). A Mac that never linked a skill would otherwise push
+  an empty default, newer than everyone's, and unlink every skill on the other
+  Macs. Found in review before 1.46 shipped.
 - **A global folder seen for the first time** that already holds links
   (`seedNewTargets`, `SkillLinks.adopting`) joins the default when it links at
   least half the skills following it; otherwise each skill linked there keeps
