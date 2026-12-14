@@ -294,6 +294,7 @@ struct BastionApp: App {
         app: Support.app,
         preferIssueTracker: Support.preferIssueTracker
       )
+      CommandGroup(after: .help) { CheckForUpdatesCommand() }
     }
   }
 }

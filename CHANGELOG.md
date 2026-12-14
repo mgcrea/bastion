@@ -7,6 +7,13 @@ Notable changes to this repository. The format follows
 The signed macOS app is tagged per release, `app-v1.46.1` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
+## [Unreleased]
+
+### Added
+
+- **Help › Check for Updates….** The Help menu checks for a new Bastion at once, as Settings ›
+  Updates › Check Now does.
+
 ## [1.46.1] - 2026-12-05
 
 **Quieter skills list.** Long-description warnings move out of the skill rows into one line under Shared, the only folder they concern.
