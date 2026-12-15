@@ -49,6 +49,8 @@ enum MainWindowOpener {
 }
 
 struct MainView: View {
+  private static let minimumSidebarWidth: CGFloat = 200
+
   @AppStorage(MainPane.defaultsKey) private var selection = MainPane.running.rawValue
 
   /// The add/edit sheet, held in a shared host rather than in `@State` so the
@@ -198,8 +200,12 @@ struct MainView: View {
     }
     .background(SidebarTableFeedback())
     .environment(dropHighlight)
-    .navigationSplitViewColumnWidth(min: 200, ideal: 220, max: 280)
-    .safeAreaInset(edge: .bottom) { sidebarStatus }
+    .navigationSplitViewColumnWidth(min: Self.minimumSidebarWidth, ideal: 220, max: 280)
+    .safeAreaInset(edge: .bottom) {
+      // Keep long workspace and gateway errors from wrapping one character per
+      // line when SwiftUI probes the window minimum at zero width.
+      sidebarStatus.frame(minWidth: Self.minimumSidebarWidth)
+    }
     .confirmationDialog(
       "Remove \(pendingRemoval?.displayName ?? "")?",
       isPresented: Binding(
