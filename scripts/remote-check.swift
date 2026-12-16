@@ -61,7 +61,23 @@ struct RemoteCheck {
     }
   }
 
+  static func checkCatalogRefresh() {
+    var catalog = RemoteToolCatalog()
+    let old = ["tools": [["name": "drakar_delegate"]]]
+    let current = ["tools": [["name": "drakar_delegate"], ["name": "drakar_team"]]]
+    catalog.record(method: "tools/list", params: nil, result: old)
+    check("search reuses the loaded catalog", catalog.cached(for: "tools/call")?.value.count == 1)
+    check("connector reload fetches a live list", catalog.cached(for: "tools/list") == nil)
+    catalog.record(method: "tools/list", params: [:], result: current)
+    catalog.record(method: "tools/list", params: nil, result: ["tools": [], "nextCursor": "p2"])
+    catalog.record(method: "tools/list", params: ["cursor": "p2"], result: old)
+    check(
+      "search sees a full native refresh even after paged requests",
+      catalog.cached(for: "tools/call")?.value.last?["name"] as? String == "drakar_team")
+  }
+
   static func main() {
+    checkCatalogRefresh()
     print("\nScheme")
     // The credential leaves the machine on every call. Plaintext is not a
     // degraded mode, it is a different promise.

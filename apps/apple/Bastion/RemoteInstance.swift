@@ -95,10 +95,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     /// more likely to be slow, since it is a real API call over somebody
     /// else's network.
     var inFlight = 0
-    /// Every tool upstream exposes, or nil for "not asked yet". `ToolFacade`
-    /// cannot search a list it does not hold; `Supervisor.Instance.toolCatalog`
-    /// says the rest, including why it is never written to disk.
-    var toolCatalog: SendableJSON<[[String: Any]]>?
+    var toolCatalog = RemoteToolCatalog()
     /// The last figure `facadeCatalog` handed `ToolCostStore`, so an
     /// unchanged one is not recorded again. See there.
     var recordedCost: RecordedCost?
@@ -271,7 +268,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
           allowWrites: profile.allowWrites)
       } else {
         _ = try ensureHandshake()
-        catalog = try facadeCatalog()
+        catalog = try facadeCatalog(for: method)
       }
       let writeTools = WriteGate.knownWriteTools(declared: server.writeTools, in: catalog)
       // The floor, and only on `tools/list`, exactly as in
@@ -416,6 +413,10 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
     if params?["cursor"] == nil, let result = object["result"] as? [String: Any],
       result["nextCursor"] == nil
     {
+      if method == "tools/list" {
+        let frozen = SendableJSON(result)
+        state.withLock { $0.toolCatalog.record(method: method, params: nil, result: frozen.value) }
+      }
       updateSavedCopy(method: method, result: result)
     }
 
@@ -426,7 +427,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
 
   // MARK: - The facade
 
-  /// Every tool upstream exposes, fetched once and held for the session.
+  /// Refresh on a live tools/list. Searches and calls reuse the last complete list.
   ///
   /// The whole list, following `nextCursor`: under a facade a client reaches a
   /// tool only through `bastion_call_tool`, so a catalog missing page two is a
@@ -437,19 +438,21 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
   /// own `tools/list` as it passes, and with the facade in front of it no such
   /// reply ever passes — so without this the detail pane would go blank for
   /// exactly the profiles where the number is most worth reading.
-  private func ensureCatalog() throws -> [[String: Any]] {
-    if let held = state.withLock({ $0.toolCatalog })?.value { return held }
+  private func ensureCatalog(for method: String) throws -> [[String: Any]] {
+    if let held = state.withLock({ $0.toolCatalog.cached(for: method) })?.value { return held }
     catalogGate.wait()
     defer { catalogGate.signal() }
-    if let held = state.withLock({ $0.toolCatalog })?.value { return held }
+    if let held = state.withLock({ $0.toolCatalog.cached(for: method) })?.value { return held }
 
     guard let listed = try walk("tools/list", send: { try self.postRecovering($0) }),
       let catalog = listed["tools"] as? [[String: Any]]
     else {
       throw Supervisor.SupervisorError.startFailed("the server would not list its tools")
     }
-    let frozen = SendableJSON(catalog)
-    state.withLock { $0.toolCatalog = frozen }
+    let frozen = SendableJSON(listed)
+    state.withLock {
+      $0.toolCatalog.record(method: "tools/list", params: nil, result: frozen.value)
+    }
     hostLog(key, .info, "catalog: \(catalog.count) tool(s) behind the facade")
     if listed["nextCursor"] == nil { updateSavedCopy(method: "tools/list", result: listed) }
     return catalog
@@ -461,8 +464,8 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
   /// After the gate rather than before, which is the rule
   /// `filteredForWriteGate` already states: the figure has to be the list this
   /// profile's gate produces, not the one upstream sent.
-  private func facadeCatalog() throws -> [[String: Any]] {
-    let catalog = try ensureCatalog()
+  private func facadeCatalog(for method: String) throws -> [[String: Any]] {
+    let catalog = try ensureCatalog(for: method)
     let learned = WriteGate.annotatedWriteTools(in: catalog)
     if !learned.isEmpty { state.withLock { $0.annotatedWriteTools.formUnion(learned) } }
     let visible = WriteGate.visibleTools(
@@ -528,7 +531,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
       if current.handshakeEpoch == epoch {
         current.session = nil
         current.handshake = nil
-        current.toolCatalog = nil
+        current.toolCatalog = RemoteToolCatalog()
         current.annotatedWriteTools = []
       }
       let already = current.answeringFromCopy
@@ -743,7 +746,8 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
   private func gatesCall(_ name: String) -> Bool {
     let (refused, learned) = WriteGate.gatesCall(
       name, declared: server.writeTools,
-      annotated: state.withLock { $0.annotatedWriteTools }, catalog: ensureCatalog)
+      annotated: state.withLock { $0.annotatedWriteTools },
+      catalog: { try ensureCatalog(for: "tools/call") })
     if !learned.isEmpty { state.withLock { $0.annotatedWriteTools.formUnion(learned) } }
     return refused
   }
@@ -911,7 +915,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
         // Beside the handshake, for the child case's reason: a new session may
         // be a different tool surface, and a stale catalog would deny a tool
         // that now exists.
-        $0.toolCatalog = nil
+        $0.toolCatalog = RemoteToolCatalog()
       }
       _ = try ensureHandshake()
       response = try post(frame)
@@ -959,7 +963,7 @@ nonisolated final class RemoteInstance: @unchecked Sendable {
         guard $0.handshakeEpoch == epoch else { return }
         $0.session = nil
         $0.handshake = nil
-        $0.toolCatalog = nil
+        $0.toolCatalog = RemoteToolCatalog()
       }
       _ = try ensureHandshake()
       return try post(frame)
