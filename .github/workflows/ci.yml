@@ -284,7 +284,7 @@ jobs:
 
   app:
     name: App
-    runs-on: macos-latest
+    runs-on: xcode-27
     steps:
       - name: Checkout 🛎️
         uses: actions/checkout@v5
@@ -395,7 +395,7 @@ jobs:
   # format, the release body, and no Homebrew cask.
   release-app:
     name: Release Bastion.app
-    runs-on: macos-latest
+    runs-on: xcode-27
     # `revocations` too, so a stale list of refunded keys never ships.
     needs: [manifest, app, revocations]
     if: startsWith(github.ref, 'refs/tags/app-v')
@@ -481,13 +481,15 @@ jobs:
             fail=1
           fi
           exit $fail
-      # macOS 26 is the deployment target and the appcast's
-      # minimumSystemVersion, so a runner image without that SDK fails deep
-      # inside xcodebuild with nothing pointing at the cause.
+      # The release is built with Xcode 27 and the macOS 27 SDK, the xcode-27
+      # image's default, while macOS 26 stays the deployment target and the
+      # appcast's minimumSystemVersion. The app is written against Swift 6.4,
+      # which an older Xcode rejects deep inside xcodebuild with nothing
+      # pointing at the cause, so a runner image without that SDK stops here.
       - name: Check the SDK 🔍
         run: |
-          xcodebuild -showsdks | grep -E 'macosx2[6-9]' \
-            || { echo "::error::no macOS 26+ SDK on this runner image"; exit 1; }
+          xcodebuild -showsdks | grep -E 'macosx2[7-9]' \
+            || { echo "::error::no macOS 27+ SDK (Xcode 27) on this runner image"; exit 1; }
       - name: Import signing certificate 🔑
         env:
           P12_BASE64: ${{ secrets.DEVELOPER_ID_P12_BASE64 }}

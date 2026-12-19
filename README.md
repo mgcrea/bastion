@@ -393,7 +393,7 @@ Six limitations worth knowing now:
 
 ## Working on it
 
-Requires macOS 26.0 and Xcode 26. The Swift half is `xcodebuild`, named by the Makefile rather than
+Requires Xcode 27 (Swift 6.4) to build; the app runs on macOS 26.0 and later. The Swift half is `xcodebuild`, named by the Makefile rather than
 wrapped by it.
 
 ```bash

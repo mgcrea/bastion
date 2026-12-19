@@ -238,7 +238,7 @@ ${wordmark({ x: textX, baseline, size: FONT_SIZE, fill: ink, word, indent: 2 })}
 // And unlike the README lockup, this is BAKED: `pnpm icons` renders it to PNG
 // once and commits the result, so the font resolves on the machine that ran the
 // command rather than on the reader's. That is safe here only because the repo
-// is already macOS-only — `make icon` needs appshot, the app needs Xcode 26, and
+// is already macOS-only — `make icon` needs appshot, the app needs Xcode 27, and
 // the root package.json declares `"os": ["darwin"]`. Rendering this on Linux CI
 // would silently swap the typeface. Nothing enforces that; it is why this
 // comment is.
