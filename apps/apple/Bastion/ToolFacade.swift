@@ -718,7 +718,14 @@ nonisolated enum ToolFacade {
   /// It never hints that the write gate hid something. `catalog` arrives
   /// pre-filtered, and taking the tier over what is left is correct; saying so
   /// would leak the gate's state to a client that is not supposed to see it.
-  static func searchText(catalog: [[String: Any]], query: String, limit: Int? = nil) -> String {
+  ///
+  /// A known write is marked, and the closing line then names both dispatchers.
+  /// It used to name `callName` alone, so a model that followed it was refused
+  /// on every write. The mark sits on the summary's side of the dash, because
+  /// the name is what a model copies into the next call.
+  static func searchText(
+    catalog: [[String: Any]], query: String, limit: Int? = nil, writeTools: Set<String> = []
+  ) -> String {
     let found = find(catalog: catalog, query: query, limit: limit)
     guard !found.rows.isEmpty else {
       return "No tool matches '\(query)'. Call \(searchName) with an empty query to see all "
@@ -741,8 +748,12 @@ nonisolated enum ToolFacade {
       }
     }
 
-    let listing = found.rows.map { $0.summary.isEmpty ? $0.name : "\($0.name) — \($0.summary)" }
-      .joined(separator: "\n")
+    let listing = found.rows.map { row in
+      let mark = writeTools.contains(row.name) ? writeMark : ""
+      let note = [mark, row.summary].filter { !$0.isEmpty }.joined(separator: " ")
+      return note.isEmpty ? row.name : "\(row.name) — \(note)"
+    }
+    .joined(separator: "\n")
 
     // Shown, matched and total are three different numbers and were being
     // reported as two. A capped tier read "25 of 85 tools", which a model takes
@@ -760,7 +771,16 @@ nonisolated enum ToolFacade {
     }
 
     return notice + listing + "\n\n\(shown). Read a schema with \(describeName), then run it with "
-      + "\(callName)."
+      + callName + (marked ? ", or with \(callWriteName) if it is marked \(writeMark)." : ".")
+  }
+
+  /// What a search row carries when the tool is a known write.
+  static let writeMark = "[write]"
+
+  /// The dispatcher that will run `name`. `route` refuses it from the other one,
+  /// so every hint that names a dispatcher for one tool has to ask this.
+  static func dispatcher(for name: String, writeTools: Set<String>) -> String {
+    writeTools.contains(name) ? callWriteName : callName
   }
 
   // MARK: - Describe
@@ -775,6 +795,9 @@ nonisolated enum ToolFacade {
   /// Returns nil for a name that is not in the catalog so the caller can answer
   /// with suggestions instead of an error — a model that mistypes a tool name
   /// and gets `-32602` retries the mistype, while one that gets three near
+    // Only when a row above carries the mark: a legend for something that is not
+    // on screen sends a model looking for it.
+    let marked = found.rows.contains { writeTools.contains($0.name) }
   /// misses picks the right one.
   static func describe(catalog: [[String: Any]], name: String) -> String? {
     guard let entry = catalog.first(where: { $0["name"] as? String == name }),
@@ -785,9 +808,12 @@ nonisolated enum ToolFacade {
   }
 
   /// The describe result as the text a model reads, misses included.
-  static func describeText(catalog: [[String: Any]], name: String) -> String {
+  static func describeText(
+    catalog: [[String: Any]], name: String, writeTools: Set<String> = []
+  ) -> String {
     if let entry = describe(catalog: catalog, name: name) {
-      return entry + "\n\nCall it with \(callName): {\"name\": \"\(name)\", \"arguments\": {…}}."
+      let dispatcher = dispatcher(for: name, writeTools: writeTools)
+      return entry + "\n\nCall it with \(dispatcher): {\"name\": \"\(name)\", \"arguments\": {…}}."
     }
     let near = nearest(catalog: catalog, name: name, limit: 3)
     guard !near.isEmpty else {
@@ -870,13 +896,15 @@ nonisolated enum ToolFacade {
     switch name {
     case searchName:
       return .answer(
-        content(searchText(catalog: catalog, query: arguments["query"] as? String ?? "")))
+        content(
+          searchText(
+            catalog: catalog, query: arguments["query"] as? String ?? "", writeTools: writeTools)))
 
     case describeName:
       guard let wanted = arguments["name"] as? String, !wanted.isEmpty else {
         return .answer(content("\(describeName) needs a tool name.", isError: true))
       }
-      return .answer(content(describeText(catalog: catalog, name: wanted)))
+      return .answer(content(describeText(catalog: catalog, name: wanted, writeTools: writeTools)))
 
     default:
       guard let unwrapped = unwrap(params: params) else {

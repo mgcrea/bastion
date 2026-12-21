@@ -2829,6 +2829,66 @@ struct UnitCheck {
       displayName: "App Store Connect", summary: "Apple's store.", toolCount: 85,
       hasWriteDispatcher: true)
     let withoutWrites = ToolFacade.declarations(
+    // The hints have to agree with the split. Describe and search both ended by
+    // naming the read dispatcher whatever the tool was, so a model that did as
+    // it was told was refused on its first write. Through `route`, because a
+    // caller that drops the write set on the way is the same bug.
+    func answered(_ tool: String, _ arguments: [String: Any], in catalog: [[String: Any]])
+      -> String
+    {
+      let known = WriteGate.knownWriteTools(declared: [], in: catalog)
+      guard
+        case .answer(let result) = ToolFacade.route(
+          method: "tools/call", params: ["name": tool, "arguments": arguments],
+          catalog: catalog, writeTools: known, displayName: "App Store Connect",
+          summary: "Apple's store.")
+      else { return "" }
+      return ((result["content"] as? [[String: Any]])?.first?["text"] as? String) ?? ""
+    }
+
+    let describedWrite = answered(ToolFacade.describeName, ["name": "update_app"], in: tools)
+    check(
+      "describing a write names the write dispatcher",
+      describedWrite.contains("Call it with \(ToolFacade.callWriteName):"))
+    check(
+      "and never the one that would refuse it",
+      !describedWrite.contains(ToolFacade.callName))
+    let describedRead = answered(ToolFacade.describeName, ["name": "list_apps"], in: tools)
+    check(
+      "describing a read names the read dispatcher",
+      describedRead.contains("Call it with \(ToolFacade.callName):"))
+    check("and only that one", !describedRead.contains(ToolFacade.callWriteName))
+
+    let index = answered(ToolFacade.searchName, ["query": ""], in: tools)
+    let rows = index.components(separatedBy: "\n")
+    check(
+      "a search row marks a write, after the name",
+      rows.contains("update_app — \(ToolFacade.writeMark) Rename an app."))
+    check(
+      "and leaves a read alone",
+      rows.contains("get_version — Read one version."))
+    check(
+      "the closing line names both dispatchers",
+      rows.last?.contains(ToolFacade.callName) == true
+        && rows.last?.contains(ToolFacade.callWriteName) == true)
+    let reads = answered(ToolFacade.searchName, ["query": "version"], in: tools)
+    check(
+      "a result with no write in it names only the read dispatcher",
+      reads.hasSuffix("run it with \(ToolFacade.callName).")
+        && !reads.contains(ToolFacade.writeMark))
+    let bareWrite: [[String: Any]] = [
+      ["name": "wipe", "annotations": ["destructiveHint": true]]
+    ]
+    check(
+      "a write with no description is still marked",
+      answered(ToolFacade.searchName, ["query": ""], in: bareWrite)
+        .hasPrefix("wipe — \(ToolFacade.writeMark)\n"))
+    // A writes-off profile has no write dispatcher, so no hint may name one.
+    check(
+      "a gated catalog never mentions the write dispatcher",
+      !answered(ToolFacade.searchName, ["query": ""], in: gated)
+        .contains(ToolFacade.callWriteName))
+
       displayName: "App Store Connect", summary: "Apple's store.", toolCount: 85)
     check("a classified server is served four tools", withWrites.count == 4)
     check("an unclassified one is served three", withoutWrites.count == 3)

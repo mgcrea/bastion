@@ -14,6 +14,13 @@ are taken from this file, which is the curated summary.
 - **Help › Check for Updates….** The Help menu checks for a new Bastion at once, as Settings ›
   Updates › Check Now does.
 
+### Fixed
+
+- **Load tools on demand names the right tool for a write.** Search results and tool descriptions
+  told the model to run everything through `bastion_call_tool`, which refuses writes, so a first
+  write often failed and had to be retried. Descriptions now name `bastion_call_write_tool` for a
+  write, and search results mark each one.
+
 ## [1.46.1] - 2026-12-05
 
 **Quieter skills list.** Long-description warnings move out of the skill rows into one line under Shared, the only folder they concern.

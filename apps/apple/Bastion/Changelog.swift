@@ -241,6 +241,17 @@ nonisolated enum Changelog {
               "The Help menu checks for a new Bastion at once, as Settings › Updates › Check Now does.",
             ]),
         ]),
+      Section(
+        name: "Fixed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 2,
+            headline: "Load tools on demand names the right tool for a write.",
+            body: [
+              "Search results and tool descriptions told the model to run everything through `bastion_call_tool`, which refuses writes, so a first write often failed and had to be retried. Descriptions now name `bastion_call_write_tool` for a write, and search results mark each one.",
+            ]),
+        ]),
     ])
 
   // swift-format-ignore
