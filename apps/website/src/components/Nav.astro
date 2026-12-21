@@ -47,16 +47,12 @@ const LINKS = [
           GitHub releases list in a new tab until the site had notes of its own.
           src/data/changelog.ts fails the build if CHANGELOG.md has no section
           for APP_VERSION, so this cannot point at a page that does not exist. */}
-      {
-        SHIPPED && (
-          <a
-            href={`/changelog/${APP_VERSION}/`}
-            class="hidden rounded-full border border-rule px-2 py-[3px] font-mono text-[10.5px] leading-none font-medium text-fg-muted transition-colors hover:border-accent hover:text-accent-hi sm:block"
-          >
-            {APP_VERSION}
-          </a>
-        )
-      }
+      {SHIPPED && <a
+        href={`/changelog/${APP_VERSION}/`}
+        class="hidden rounded-full border border-rule px-2 py-[3px] font-mono text-[10.5px] leading-none font-medium text-fg-muted transition-colors hover:border-accent hover:text-accent-hi sm:block"
+      >
+        {APP_VERSION}
+      </a>}
     </div>
 
     {/* `lg`, not cupertino's `md`, and cupertino has this wrong. At 768 there is
@@ -68,13 +64,12 @@ const LINKS = [
         and it is also where the GitHub button appears, so the whole right-hand
         cluster arrives at once. */}
     <nav class="hidden items-center gap-[30px] lg:flex">
-      {
-        LINKS.map((link) => (
-          <a href={link.href} class="text-[13px] text-fg-dim transition-colors hover:text-accent-hi">
-            {link.label}
-          </a>
-        ))
-      }
+      {LINKS.map((link) => <a
+        href={link.href}
+        class="text-[13px] text-fg-dim transition-colors hover:text-accent-hi"
+      >
+        {link.label}
+      </a>)}
     </nav>
 
     {/* The responsive hiding is on a wrapper rather than on the button itself,
@@ -84,21 +79,20 @@ const LINKS = [
         width. This was live on Bastion: the Download button was visible on
         phones, beside the Buy button, on a 390px bar. */}
     <div class="flex flex-none items-center gap-2">
-      {
-        SHIPPED ? (
-          <>
-            <span class="hidden lg:block">
-              <Button href={REPO_URL} external variant="quiet" size="sm" aria-describedby="repo-note">
-                GitHub <span class="opacity-60">↗</span>
-              </Button>
-            </span>
-            <span class="hidden sm:block">
-              <Button href="/download" variant="secondary" size="sm">
-                <AppleGlyph size={13} />
-                Download
-              </Button>
-            </span>
-            {/* Buy is the primary action, and Download is secondary — the same
+      {SHIPPED ? (
+        <>
+          <span class="hidden lg:block">
+            <Button href={REPO_URL} external variant="quiet" size="sm" aria-describedby="repo-note">
+              GitHub <span class="opacity-60">↗</span>
+            </Button>
+          </span>
+          <span class="hidden sm:block">
+            <Button href="/download" variant="secondary" size="sm">
+              <AppleGlyph size={13} />
+              Download
+            </Button>
+          </span>
+          {/* Buy is the primary action, and Download is secondary — the same
                 hierarchy cupertino uses, for the same reason. The nav is the one
                 element on every page and at every scroll position, so whatever
                 sits here as the accent button is what the site is asking for.
@@ -106,16 +100,15 @@ const LINKS = [
                 The price is in the label rather than behind the click. Somebody
                 who learns the number only after reaching Stripe has been made to
                 work for it, and they read that as a tactic. */}
-            <Button href="/buy" size="sm">
-              Buy <span class="opacity-70">·</span> {PRICE.price}
-            </Button>
-          </>
-        ) : (
-          <Button href={REPO_URL} external variant="quiet" size="sm" aria-describedby="repo-note">
-            GitHub <span class="opacity-60">↗</span>
+          <Button href="/buy" size="sm">
+            Buy <span class="opacity-70">·</span> {PRICE.price}
           </Button>
-        )
-      }
+        </>
+      ) : (
+        <Button href={REPO_URL} external variant="quiet" size="sm" aria-describedby="repo-note">
+          GitHub <span class="opacity-60">↗</span>
+        </Button>
+      )}
       {/* The caveat, kept out of the visible label so the button stays one line
           on a phone. It used to say there was no release to download, which
           stopped being true at 1.0.0 — a sentence a screen reader would have

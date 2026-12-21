@@ -15,10 +15,9 @@ import Logo from "./Logo.astro";
       in front of it, and there is only one thing in front of this. */}
   <div
     class="pointer-events-none absolute inset-x-0 top-0 h-[220px]"
-    style="background:radial-gradient(50% 100% at 50% 0%,rgb(242 137 92 / 18%),transparent 70%)"
+    style="background: radial-gradient(50% 100% at 50% 0%, rgb(242 137 92 / 18%), transparent 70%)"
     aria-hidden="true"
-  >
-  </div>
+  ></div>
 
   <Logo size={76} class="relative" />
 
@@ -44,14 +43,10 @@ import Logo from "./Logo.astro";
     into a shipped binary can never be repointed.
   */}
   <div class="relative flex flex-wrap items-center justify-center gap-3 px-5 pt-1.5">
-    {
-      SHIPPED && (
-        <Button href="/download" size="lg">
-          <AppleGlyph size={16} />
-          Download for macOS
-        </Button>
-      )
-    }
+    {SHIPPED && <Button href="/download" size="lg">
+      <AppleGlyph size={16} />
+      Download for macOS
+    </Button>}
     <Button href={REPO_URL} external variant={SHIPPED ? "secondary" : "primary"} size="lg">
       Read the source <span class="opacity-60">↗</span>
     </Button>
@@ -62,26 +57,21 @@ import Logo from "./Logo.astro";
     </code>
   </div>
 
-  {
-    SHIPPED ? (
-      <p class="relative m-0 text-[12.5px] text-fg-muted">
-        {PRICE.price} — {PRICE.covers}. {PRICE.refund}.{" "}
-        <a href="/buy" class="text-accent-hi underline underline-offset-2">
-          Buy a licence
-        </a>{" "}
-        ·{" "}
-        <a href="/terms" class="underline underline-offset-2">
-          terms
-        </a>
-      </p>
-    ) : (
-      <p class="relative m-0 text-[12.5px] text-fg-muted">
-        {/* The unreachable half of the flag today, and it still has to be true:
+  {SHIPPED ? (
+    <p class="relative m-0 text-[12.5px] text-fg-muted">
+      {PRICE.price} — {PRICE.covers}. {PRICE.refund}.{" "}
+      <a href="/buy" class="text-accent-hi underline underline-offset-2"> Buy a licence </a>{" "} ·{
+        " "
+      }
+      <a href="/terms" class="underline underline-offset-2"> terms </a>
+    </p>
+  ) : (
+    <p class="relative m-0 text-[12.5px] text-fg-muted">
+      {/* The unreachable half of the flag today, and it still has to be true:
             it said the app was code-signed for development only, which stopped
             being the case at 1.0.0. A fallback nobody renders is a fallback
             nobody proofreads. */}
-        Between releases — build it from source with <code class="font-mono">make app</code>.
-      </p>
-    )
-  }
+      Between releases — build it from source with <code class="font-mono">make app</code>.
+    </p>
+  )}
 </section>

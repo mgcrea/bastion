@@ -114,7 +114,7 @@ today, including streaming progress. If not, the gateway:
 
 1. calls `TaskStore.create(owner:)` and gets back a `taskId`;
 2. answers `{resultType: "task", taskId, status: "working", createdAt,
-lastUpdatedAt, ttlMs, pollIntervalMs: 5000}`, and then
+   lastUpdatedAt, ttlMs, pollIntervalMs: 5000}`, and then
 3. closes the connection, which releases its slot in the 64-connection budget
    (`Gateway.swift:68`).
 

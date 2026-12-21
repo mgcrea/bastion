@@ -58,34 +58,34 @@ const link = "underline underline-offset-2";
       anonymous.
     </p>
     <p class={prose}>
-      <strong class="font-medium text-fg">Use this rather than the tracker when the details are yours.</strong>
-      A useful {APP_NAME} bug report often quotes what the gateway holds — a server's error output, a
-      profile or host name, a row from the activity log. The tracker is public and permanent, and
+      <strong class="font-medium text-fg"
+        >Use this rather than the tracker when the details are yours.</strong
+      >
+      A useful {APP_NAME} bug report often quotes what the gateway holds — a server's error output,
+      a profile or host name, a row from the activity log. The tracker is public and permanent, and
       this is not.
     </p>
     <p class={prose}>
-      Leave credentials out of both. Nobody needs one to answer you, and {APP_NAME} will not show you
-      a secret to paste in the first place.
+      Leave credentials out of both. Nobody needs one to answer you, and {APP_NAME} will not show
+      you a secret to paste in the first place.
     </p>
 
     <form id="feedback-form" novalidate class="mt-10 flex max-w-[62ch] flex-col gap-6">
       <div>
         <span class={label}>What is this about?</span>
         <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Kind of feedback">
-          {
-            [
-              ["bug", "Something is broken"],
-              ["idea", "An idea"],
-              ["question", "A question"],
-            ].map(([value, text]) => (
-              <label class="cursor-pointer">
-                <input type="radio" name="kind" value={value} class="peer sr-only" />
-                <span class="block rounded-full border border-rule-2 px-4 py-1.5 text-[14px] text-fg-dim transition-colors peer-checked:border-accent peer-checked:bg-accent/10 peer-checked:text-fg peer-focus-visible:ring-1 peer-focus-visible:ring-accent">
-                  {text}
-                </span>
-              </label>
-            ))
-          }
+          {[
+            ["bug", "Something is broken"],
+            ["idea", "An idea"],
+            ["question", "A question"],
+          ].map(([value, text]) => <label class="cursor-pointer">
+            <input type="radio" name="kind" value={value} class="peer sr-only" />
+            <span
+              class="block rounded-full border border-rule-2 px-4 py-1.5 text-[14px] text-fg-dim transition-colors peer-checked:border-accent peer-checked:bg-accent/10 peer-checked:text-fg peer-focus-visible:ring-1 peer-focus-visible:ring-accent"
+            >
+              {text}
+            </span>
+          </label>)}
         </div>
       </div>
 
@@ -111,11 +111,14 @@ const link = "underline underline-offset-2";
           rows="8"
           required
           maxlength={LIMIT.body}
-          placeholder="What you did, what you expected, and what happened instead. Which client and which server, if it involves one."></textarea>
+          placeholder="What you did, what you expected, and what happened instead. Which client and which server, if it involves one."
+        ></textarea>
       </div>
 
       <div>
-        <label class={label} for="email">Your email <span class="font-normal text-fg-muted">(optional)</span></label>
+        <label class={label} for="email"
+          >Your email <span class="font-normal text-fg-muted">(optional)</span></label
+        >
         <input
           class={field}
           id="email"
@@ -142,11 +145,15 @@ const link = "underline underline-offset-2";
         </span>
         <div class="grid gap-3 sm:grid-cols-2">
           <div>
-            <label class="mb-1 block text-[12.5px] text-fg-muted" for="appVersion">App version</label>
+            <label class="mb-1 block text-[12.5px] text-fg-muted" for="appVersion"
+              >App version</label
+            >
             <input class={field} id="appVersion" name="appVersion" type="text" maxlength="64" />
           </div>
           <div>
-            <label class="mb-1 block text-[12.5px] text-fg-muted" for="osVersion">macOS version</label>
+            <label class="mb-1 block text-[12.5px] text-fg-muted" for="osVersion"
+              >macOS version</label
+            >
             <input class={field} id="osVersion" name="osVersion" type="text" maxlength="64" />
           </div>
           <div>
@@ -216,6 +223,7 @@ const link = "underline underline-offset-2";
 
 <script>
   import { CONTRACT_VERSION, LIMIT, parseFeedbackParams } from "@mgcrea/feedback-contract";
+
   import { APP_SLUG, FEEDBACK_API, SUPPORT_EMAIL } from "../config";
 
   const form = document.getElementById("feedback-form") as HTMLFormElement | null;
@@ -298,8 +306,7 @@ const link = "underline underline-offset-2";
         body: JSON.stringify({
           v: CONTRACT_VERSION,
           app: APP_SLUG,
-          kind:
-            form.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value ?? "bug",
+          kind: form.querySelector<HTMLInputElement>('input[name="kind"]:checked')?.value ?? "bug",
           subject: value("subject"),
           body: value("body"),
           email: value("email") || undefined,
@@ -321,7 +328,10 @@ const link = "underline underline-offset-2";
         throw new Error(`submit ${response.status}`);
       } else {
         form.hidden = true;
-        say("Thank you — that landed. Everything gets read, and most things get an answer within a few working days.", "ok");
+        say(
+          "Thank you — that landed. Everything gets read, and most things get an answer within a few working days.",
+          "ok",
+        );
         return;
       }
     } catch (error) {

@@ -6,8 +6,7 @@ import SectionHeader from "./SectionHeader.astro";
 const PILLARS = [
   {
     title: "Profiles",
-    body:
-      "A named credential and configuration set — prod/shopify, staging/shopify, acme/keycloak. One global instance would be one identity, and one identity is unusable: every repo here already carries different credentials for the same server.",
+    body: "A named credential and configuration set — prod/shopify, staging/shopify, acme/keycloak. One global instance would be one identity, and one identity is unusable: every repo here already carries different credentials for the same server.",
   },
   {
     title: "One handshake",
@@ -15,8 +14,7 @@ const PILLARS = [
   },
   {
     title: "Id remapping",
-    body:
-      "Each client's request ids are rewritten into the supervisor's own numbering and back again — two clients using id 1 at the same time cannot receive each other's answers.",
+    body: "Each client's request ids are rewritten into the supervisor's own numbering and back again — two clients using id 1 at the same time cannot receive each other's answers.",
   },
 ] as const;
 
@@ -61,16 +59,14 @@ const TRADEOFFS = [
     </p>
 
     <div class="flex flex-wrap gap-4">
-      {
-        PILLARS.map((p) => (
-          <div class="reveal flex min-w-[min(250px,100%)] flex-1 basis-[250px] flex-col gap-3.5 rounded-lg border border-white/9 bg-white/[3.5%] p-8">
-            <h3 class="m-0 font-display text-[25px] leading-none font-semibold tracking-[-0.028em]">
-              {p.title}
-            </h3>
-            <p class="m-0 text-[14.5px] leading-[1.6] text-fg-dim text-pretty">{p.body}</p>
-          </div>
-        ))
-      }
+      {PILLARS.map((p) => <div
+        class="reveal flex min-w-[min(250px,100%)] flex-1 basis-[250px] flex-col gap-3.5 rounded-lg border border-white/9 bg-white/[3.5%] p-8"
+      >
+        <h3 class="m-0 font-display text-[25px] leading-none font-semibold tracking-[-0.028em]">
+          {p.title}
+        </h3>
+        <p class="m-0 text-[14.5px] leading-[1.6] text-fg-dim text-pretty">{p.body}</p>
+      </div>)}
     </div>
 
     <div class="flex flex-wrap items-start gap-16 pt-6">
@@ -92,16 +88,16 @@ const TRADEOFFS = [
       </div>
 
       <dl class="m-0 flex min-w-[min(380px,100%)] flex-1 basis-[480px] flex-col">
-        {
-          TRADEOFFS.map((t) => (
-            <div class="flex flex-wrap gap-x-6.5 gap-y-1 border-b border-rule py-4.5">
-              <dt class="basis-[150px] shrink-0 font-mono text-[13.5px] leading-[1.5] font-medium text-accent-hi">
-                {t.k}
-              </dt>
-              <dd class="m-0 flex-1 text-[14.5px] leading-[1.6] text-fg-dim text-pretty">{t.v}</dd>
-            </div>
-          ))
-        }
+        {TRADEOFFS.map((t) => <div
+          class="flex flex-wrap gap-x-6.5 gap-y-1 border-b border-rule py-4.5"
+        >
+          <dt
+            class="basis-[150px] shrink-0 font-mono text-[13.5px] leading-[1.5] font-medium text-accent-hi"
+          >
+            {t.k}
+          </dt>
+          <dd class="m-0 flex-1 text-[14.5px] leading-[1.6] text-fg-dim text-pretty">{t.v}</dd>
+        </div>)}
       </dl>
     </div>
   </div>

@@ -3,6 +3,9 @@
   "sortImports": {
     "enabled": true
   },
+  "astro": {
+    "compressHTML": "html"
+  },
   "ignorePatterns": [
     "dist",
     "pnpm-lock.yaml",

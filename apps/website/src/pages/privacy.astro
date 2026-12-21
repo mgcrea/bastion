@@ -92,33 +92,35 @@ const STAYS = [
         What the app sends
       </h2>
       <dl class="m-0 mt-6 flex flex-col gap-6">
-        {
-          LEAVES.map((item) => (
-            <div class="flex flex-wrap items-start gap-x-10 gap-y-1 border-t border-rule pt-5">
-              <dt class="flex flex-1 basis-[240px] flex-col gap-1">
-                <span class="text-[15px] font-medium text-fg">{item.what}</span>
-                <span class="text-[13px] text-fg-muted">{item.when}</span>
-              </dt>
-              <dd class="m-0 flex-[2] basis-[420px] text-[14.5px] leading-[1.65] text-fg-dim text-pretty">
-                {item.body}
-              </dd>
-            </div>
-          ))
-        }
+        {LEAVES.map((item) => <div
+          class="flex flex-wrap items-start gap-x-10 gap-y-1 border-t border-rule pt-5"
+        >
+          <dt class="flex flex-1 basis-[240px] flex-col gap-1">
+            <span class="text-[15px] font-medium text-fg">{item.what}</span>
+            <span class="text-[13px] text-fg-muted">{item.when}</span>
+          </dt>
+          <dd
+            class="m-0 flex-[2] basis-[420px] text-[14.5px] leading-[1.65] text-fg-dim text-pretty"
+          >
+            {item.body}
+          </dd>
+        </div>)}
       </dl>
       <p class="mt-6 mb-0 max-w-[62ch] text-[14px] leading-[1.6] text-fg-muted text-pretty">
-        That is the only connection the app opens on its own. The app sends no analytics, no telemetry, no crash reporter and
-        no first-run ping. (The website is a separate matter, and counts page views — see
+        That is the only connection the app opens on its own. The app sends no analytics, no
+        telemetry, no crash reporter and no first-run ping. (The website is a separate matter, and
+        counts page views — see
         <a href="#this-site" class="underline underline-offset-2">This site</a> below.)
         <a href={DOCS.audit} rel="noopener" class="underline underline-offset-2">
           scripts/audit-listener.sh
-        </a> asserts the gateway binds loopback and nothing else; the update check is off until
-        you switch it on.
+        </a>
+        asserts the gateway binds loopback and nothing else; the update check is off until you
+        switch it on.
       </p>
       <p class="mt-4 mb-0 max-w-[62ch] text-[14px] leading-[1.6] text-fg-muted text-pretty">
-        Installing a server, or pressing Check for Updates on one, reaches the npm registry for
-        that package. That happens when you press the button and never on a timer, at launch or
-        on a schedule.
+        Installing a server, or pressing Check for Updates on one, reaches the npm registry for that
+        package. That happens when you press the button and never on a timer, at launch or on a
+        schedule.
       </p>
       <p class="mt-4 mb-0 max-w-[62ch] text-[14px] leading-[1.6] text-fg-muted text-pretty">
         Help ▸ Send Feedback is not a second entry. It opens the
@@ -133,16 +135,16 @@ const STAYS = [
         What never leaves
       </h2>
       <dl class="m-0 mt-6 flex flex-col gap-6">
-        {
-          STAYS.map((item) => (
-            <div class="flex flex-wrap items-start gap-x-10 gap-y-1 border-t border-rule pt-5">
-              <dt class="flex-1 basis-[240px] text-[15px] font-medium text-fg">{item.what}</dt>
-              <dd class="m-0 flex-[2] basis-[420px] text-[14.5px] leading-[1.65] text-fg-dim text-pretty">
-                {item.body}
-              </dd>
-            </div>
-          ))
-        }
+        {STAYS.map((item) => <div
+          class="flex flex-wrap items-start gap-x-10 gap-y-1 border-t border-rule pt-5"
+        >
+          <dt class="flex-1 basis-[240px] text-[15px] font-medium text-fg">{item.what}</dt>
+          <dd
+            class="m-0 flex-[2] basis-[420px] text-[14.5px] leading-[1.65] text-fg-dim text-pretty"
+          >
+            {item.body}
+          </dd>
+        </div>)}
       </dl>
     </section>
 
@@ -169,29 +171,32 @@ const STAYS = [
     </section>
 
     <section class="mt-16">
-      <h2 id="this-site" class="m-0 font-display text-[22px] font-semibold tracking-[-0.03em]">This site</h2>
+      <h2 id="this-site" class="m-0 font-display text-[22px] font-semibold tracking-[-0.03em]">
+        This site
+      </h2>
       <p class="mt-5 mb-0 max-w-[62ch] text-[15px] leading-[1.65] text-fg-dim text-pretty">
-        Static files on Cloudflare, with no cookies and no third-party embeds. It loads no fonts
-        and no images from anywhere else: the content security policy in
+        Static files on Cloudflare, with no cookies and no third-party embeds. It loads no fonts and
+        no images from anywhere else: the content security policy in
         <code class="font-mono text-[13.5px] text-fg/75">astro.config.mjs</code> names the two
         third-party origins this site is allowed to reach, and any other request would not merely be
         absent, it would be refused by the browser. Cloudflare keeps its own request logs, as any
         host does.
       </p>
       <p class="mt-5 mb-0 max-w-[62ch] text-[15px] leading-[1.65] text-fg-dim text-pretty">
-        The first is Cloudflare Web Analytics, which counts page views. It sets no cookie and
-        stores nothing on your device, so there is no banner asking you to accept it. What it
-        records is the page address, the referring page, your browser and operating system, your
-        screen size, how long the page took to load, and the country the request came from. It never
-        receives your IP address, and there is no identifier that would let one visit be joined to
-        another or to you. You can block it with any content blocker and the page works unchanged.
+        The first is Cloudflare Web Analytics, which counts page views. It sets no cookie and stores
+        nothing on your device, so there is no banner asking you to accept it. What it records is
+        the page address, the referring page, your browser and operating system, your screen size,
+        how long the page took to load, and the country the request came from. It never receives
+        your IP address, and there is no identifier that would let one visit be joined to another or
+        to you. You can block it with any content blocker and the page works unchanged.
       </p>
       <p class="mt-5 mb-0 max-w-[62ch] text-[15px] leading-[1.65] text-fg-dim text-pretty">
         The second is <code class="font-mono text-[13.5px] text-fg/75">feedback.mgcrea.io</code>, a
-        small worker of ours that the <a href="/feedback/" class="underline underline-offset-2">feedback
-        form</a> posts to. It receives what you typed and the four diagnostic fields shown beside it,
-        only when you press Send, and it keeps the report so it can be answered. The email address is
-        optional and used only to reply to you. No other page on this site talks to it.
+        small worker of ours that the
+        <a href="/feedback/" class="underline underline-offset-2">feedback form</a> posts to. It
+        receives what you typed and the four diagnostic fields shown beside it, only when you press
+        Send, and it keeps the report so it can be answered. The email address is optional and used
+        only to reply to you. No other page on this site talks to it.
       </p>
     </section>
 
@@ -199,9 +204,9 @@ const STAYS = [
       <h2 class="m-0 font-display text-[22px] font-semibold tracking-[-0.03em]">Asking</h2>
       <p class="mt-5 mb-0 max-w-[62ch] text-[15px] leading-[1.65] text-fg-dim text-pretty">
         To get a copy of what is held against your email, or to have it deleted, write to
-        <a href="mailto:support@mgcrea.io" class="underline underline-offset-2">support@mgcrea.io</a>.
-        Deleting the record revokes the licence it belongs to, because the record
-        <em>is</em> the licence — there is nothing else it could mean.
+        <a href="mailto:support@mgcrea.io" class="underline underline-offset-2">support@mgcrea.io</a
+        >. Deleting the record revokes the licence it belongs to, because the record <em>is</em> the
+        licence — there is nothing else it could mean.
       </p>
     </section>
   </main>

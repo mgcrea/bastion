@@ -28,19 +28,10 @@ export interface Props {
 const { eyebrow, heading, tone = "ground", as: Tag = "h2", id, class: className } = Astro.props;
 ---
 
-<div
-  class:list={[
-    "flex min-w-[min(340px,100%)] flex-1 basis-[456px] flex-col gap-4",
-    className,
-  ]}
->
-  {
-    eyebrow && (
-      <span class:list={["eyebrow", tone === "paper" ? "text-danger" : "text-accent"]}>
-        {eyebrow}
-      </span>
-    )
-  }
+<div class:list={["flex min-w-[min(340px,100%)] flex-1 basis-[456px] flex-col gap-4", className]}>
+  {eyebrow && <span class:list={["eyebrow", tone === "paper" ? "text-danger" : "text-accent"]}>
+    {eyebrow}
+  </span>}
   <Tag
     id={id}
     class="m-0 font-display text-[clamp(32px,4.2vw,50px)] leading-[1.05] font-semibold tracking-[-0.038em] text-balance"

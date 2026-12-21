@@ -85,13 +85,12 @@ const LEGAL = [
         Source-available. The signed, notarized build is {PRICE.price} and requires {REQUIRES}.
       </p>
       <span class="flex flex-wrap gap-x-3 gap-y-1 text-[12px] text-fg-muted">
-        {
-          LEGAL.map((item) => (
-            <a href={item.href} class="text-fg-muted transition-colors hover:text-accent-hi">
-              {item.label}
-            </a>
-          ))
-        }
+        {LEGAL.map((item) => <a
+          href={item.href}
+          class="text-fg-muted transition-colors hover:text-accent-hi"
+        >
+          {item.label}
+        </a>)}
       </span>
       {/* The publisher, in the one form every mgcrea site now uses: the mark, the
           name, and a link out. This footer named no publisher at all until here —
@@ -106,33 +105,27 @@ const LEGAL = [
       </a>
     </div>
 
-    {
-      COLUMNS.map((col) => (
-        <div class="flex flex-col gap-3">
-          <div class="font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-fg-muted">
-            {col.heading}
-          </div>
-          <ul class="m-0 flex list-none flex-col gap-2 p-0">
-            {col.items.map((item) => (
-              <li>
-                {item.href ? (
-                  <a
-                    href={item.href}
-                    title={"title" in item ? item.title : undefined}
-                    target={item.href.startsWith("http") ? "_blank" : undefined}
-                    rel={item.href.startsWith("http") ? "noopener" : undefined}
-                    class="text-[13px] text-fg/50 transition-colors hover:text-accent-hi"
-                  >
-                    {item.label}
-                  </a>
-                ) : (
-                  <span class="font-mono text-[12px] text-fg/50">{item.label}</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))
-    }
+    {COLUMNS.map((col) => <div class="flex flex-col gap-3">
+      <div class="font-mono text-[10.5px] font-medium uppercase tracking-[0.12em] text-fg-muted">
+        {col.heading}
+      </div>
+      <ul class="m-0 flex list-none flex-col gap-2 p-0">
+        {col.items.map((item) => <li>
+          {item.href ? (
+            <a
+              href={item.href}
+              title={"title" in item ? item.title : undefined}
+              target={item.href.startsWith("http") ? "_blank" : undefined}
+              rel={item.href.startsWith("http") ? "noopener" : undefined}
+              class="text-[13px] text-fg/50 transition-colors hover:text-accent-hi"
+            >
+              {item.label}
+            </a>
+          ) : (
+            <span class="font-mono text-[12px] text-fg/50">{item.label}</span>
+          )}
+        </li>)}
+      </ul>
+    </div>)}
   </div>
 </footer>

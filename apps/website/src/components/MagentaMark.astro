@@ -36,7 +36,12 @@ export interface Props {
   class?: string;
 }
 
-const { size = 15, uid = "mc", seam = "var(--color-bg-deep, #080909)", class: className } = Astro.props;
+const {
+  size = 15,
+  uid = "mc",
+  seam = "var(--color-bg-deep, #080909)",
+  class: className,
+} = Astro.props;
 const width = Math.round((size * 64) / 52);
 ---
 
@@ -47,7 +52,7 @@ const width = Math.round((size * 64) / 52);
   fill="none"
   aria-hidden="true"
   class:list={className}
-  style="display:block;flex:none"
+  style="display: block; flex: none"
 >
   <defs>
     <clipPath id={`${uid}-l`}><rect x="18" y="24" width="32" height="52" /></clipPath>

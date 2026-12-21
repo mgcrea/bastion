@@ -1,7 +1,7 @@
 ---
-import SectionHeader from "./SectionHeader.astro";
 import { COUNTS, DIALECT, DOCS } from "../config";
 import { gated, provenanced, SERVERS } from "../data/servers";
+import SectionHeader from "./SectionHeader.astro";
 
 /**
  * Every count on this page is derived from `data/servers.ts`, which `make
@@ -27,22 +27,22 @@ const provenanceIds = new Set(provenanced.map((s) => s.id));
       <p class="m-0 text-[16px] leading-[1.6] text-fg-dim text-pretty">
         Bastion ships with nothing installed. The {COUNTS.serversWord} below are a catalog you
         install from; anything else on npm you add by package name. The {COUNTS.childrenWord}{" "}
-        packages are fetched on demand into Bastion's own directory and run with the Node runtime
-        in the app. The {COUNTS.remoteWord} endpoints are servers their own vendors operate:
-        nothing is installed and no process is started, and what Bastion adds is the credential in
-        the Keychain, one identity per profile, and the audit line. Xcode's own server is the
-        exception to both: a command that ships inside Xcode, which Bastion runs and supervises
-        without installing anything, and which Xcode will not answer until you approve Bastion.
+        packages are fetched on demand into Bastion's own directory and run with the Node runtime in
+        the app. The {COUNTS.remoteWord} endpoints are servers their own vendors operate: nothing is
+        installed and no process is started, and what Bastion adds is the credential in the
+        Keychain, one identity per profile, and the audit line. Xcode's own server is the exception
+        to both: a command that ships inside Xcode, which Bastion runs and supervises without
+        installing anything, and which Xcode will not answer until you approve Bastion.
       </p>
       <p class="m-0 text-[14px] leading-[1.6] text-fg-muted text-pretty">
         What stays closed is how a request picks one. A client names a profile and a server id —
         never a path, never a command line. The child inherits your credentials and runs
-        unsandboxed, so "run whatever the config names" is the same shape of hole as
-        CVE-2025-49596, and it is the half worth keeping. <a
-          href={DOCS.servers}
-          rel="noopener"
-          class="text-accent-hi hover:text-plate-top">The reference</a
-        > has the argument in full.
+        unsandboxed, so "run whatever the config names" is the same shape of hole as CVE-2025-49596,
+        and it is the half worth keeping.
+        <a href={DOCS.servers} rel="noopener" class="text-accent-hi hover:text-plate-top"
+          >The reference</a
+        >
+        has the argument in full.
       </p>
     </SectionHeader>
 
@@ -50,22 +50,27 @@ const provenanceIds = new Set(provenanced.map((s) => s.id));
       <div class="flex flex-wrap gap-4">
         <div
           class="flex min-w-[min(250px,100%)] flex-1 basis-[250px] flex-col gap-3 rounded-lg border border-accent/22 px-8 py-7.5"
-          style="background:linear-gradient(140deg,rgb(255 208 138/9%),rgb(255 255 255/3%))"
+          style="background: linear-gradient(140deg, rgb(255 208 138/9%), rgb(255 255 255/3%))"
         >
           <div class="flex items-baseline gap-2">
             <span
               class="font-display text-[62px] leading-[0.82] font-semibold tracking-[-0.05em]"
-              style="background:linear-gradient(180deg,#FFD08A,#F2895C);-webkit-background-clip:text;background-clip:text;color:transparent"
+              style="
+                background: linear-gradient(180deg, #ffd08a, #f2895c);
+                -webkit-background-clip: text;
+                background-clip: text;
+                color: transparent;
+              "
             >
               {COUNTS.gated}
             </span>
             <span class="text-[13.5px] text-fg-muted">behind a write gate</span>
           </div>
           <p class="m-0 text-[14.5px] leading-[1.6] text-fg-dim text-pretty">
-            Off until a profile turns it on. <code class="font-mono text-[13.5px]"
-              >lab/unifi-network</code
-            > with writes on beside <code class="font-mono text-[13.5px]">home/unifi-network</code> with
-            them off is expressible; a process boundary never made it so.
+            Off until a profile turns it on.
+            <code class="font-mono text-[13.5px]">lab/unifi-network</code> with writes on beside
+            <code class="font-mono text-[13.5px]">home/unifi-network</code> with them off is
+            expressible; a process boundary never made it so.
           </p>
         </div>
         <div
@@ -86,39 +91,35 @@ const provenanceIds = new Set(provenanced.map((s) => s.id));
       </div>
 
       <ul class="m-0 grid list-none grid-cols-[repeat(auto-fit,minmax(190px,1fr))] gap-2 p-0">
-        {
-          SERVERS.map((s) => (
-            <li class="flex items-center justify-between gap-2.5 rounded-[11px] border border-white/8 bg-white/3 px-3.5 py-3">
-              <span class="flex items-center gap-1.5 font-mono text-[12.5px] text-fg/82">
-                {provenanceIds.has(s.id) && (
-                  <span
-                    class="text-ok-ink"
-                    title="npm holds a signed build attestation tying this package to the repository it links to."
-                    aria-label="builds with provenance"
-                  >
-                    &#10003;
-                  </span>
-                )}
-                <span title={s.summary}>{s.id}</span>
-              </span>
-              <span
-                class:list={[
-                  "font-mono text-[10px] tracking-[0.05em] whitespace-nowrap uppercase",
-                  gateIds.has(s.id) ? "text-fg-muted" : "text-ok-ink",
-                ]}
-              >
-                {gateIds.has(s.id) ? "write gate" : "read-only"}
-              </span>
-            </li>
-          ))
-        }
+        {SERVERS.map((s) => <li
+          class="flex items-center justify-between gap-2.5 rounded-[11px] border border-white/8 bg-white/3 px-3.5 py-3"
+        >
+          <span class="flex items-center gap-1.5 font-mono text-[12.5px] text-fg/82">
+            {provenanceIds.has(s.id) && <span
+              class="text-ok-ink"
+              title="npm holds a signed build attestation tying this package to the repository it links to."
+              aria-label="builds with provenance"
+            >
+              &#10003;
+            </span>}
+            <span title={s.summary}>{s.id}</span>
+          </span>
+          <span
+            class:list={[
+              "font-mono text-[10px] tracking-[0.05em] whitespace-nowrap uppercase",
+              gateIds.has(s.id) ? "text-fg-muted" : "text-ok-ink",
+            ]}
+          >
+            {gateIds.has(s.id) ? "write gate" : "read-only"}
+          </span>
+        </li>)}
       </ul>
 
       <p class="m-0 text-[13px] leading-[1.6] text-fg-muted text-pretty">
-        <span class="text-ok-ink">&#10003;</span> marks the {COUNTS.provenancedWord} packages npm can
-        tie to the repository they link to: a signed attestation says GitHub Actions built that exact
-        version from that exact source. It is a smaller claim than a review — nobody here read the
-        code — but it is the one claim a typosquat cannot copy, and it is checked against the
+        <span class="text-ok-ink">&#10003;</span> marks the {COUNTS.provenancedWord} packages npm
+        can tie to the repository they link to: a signed attestation says GitHub Actions built that
+        exact version from that exact source. It is a smaller claim than a review — nobody here read
+        the code — but it is the one claim a typosquat cannot copy, and it is checked against the
         registry rather than typed. The rest are not suspect; they publish the older way.
       </p>
 
@@ -126,17 +127,19 @@ const provenanceIds = new Set(provenanced.map((s) => s.id));
         None of the {COUNTS.serversWord} are modern. The {COUNTS.ownChildrenWord} children written
         here run an SDK whose newest protocol is {DIALECT.children}, which is what they negotiate;
         the catalog said 2025-06-18 until a live handshake was run against one, and that was
-        Bastion's own pin masquerading as a fact about the servers. The {COUNTS.thirdPartyChildrenWord}
-        published by somebody else carry the same revision as a seed rather than a measurement —
-        their SDK is a dependency of a package this repo does not own — and so do the remote
-        entries nobody has measured yet; the first real handshake through a profile is what
-        measures each one. A server you
-        add yourself is fronted the same way.{" "}
+        Bastion's own pin masquerading as a fact about the servers. The
+        {COUNTS.thirdPartyChildrenWord} published by somebody else carry the same revision as a seed
+        rather than a measurement — their SDK is a dependency of a package this repo does not own —
+        and so do the remote entries nobody has measured yet; the first real handshake through a
+        profile is what measures each one. A server you add yourself is fronted the same way.{" "}
         <a href={DOCS.manifest} rel="noopener" class="text-accent-hi hover:text-plate-top">
           The catalog
-        </a> is one file, and <a href={DOCS.servers} rel="noopener" class="text-accent-hi hover:text-plate-top">
+        </a>
+        is one file, and
+        <a href={DOCS.servers} rel="noopener" class="text-accent-hi hover:text-plate-top">
           the reference table
-        </a> has every variable each entry reads.
+        </a>
+        has every variable each entry reads.
       </p>
     </div>
   </div>

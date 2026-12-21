@@ -73,10 +73,11 @@ const INCLUDED = [
     <div class="relative flex min-w-[min(320px,100%)] flex-1 basis-[456px] flex-col">
       <div
         class="pointer-events-none absolute -inset-x-8 -top-10 h-[140px]"
-        style="background:radial-gradient(70% 100% at 50% 0%,rgb(242 137 92 / 13%),transparent 72%)"
+        style="
+          background: radial-gradient(70% 100% at 50% 0%, rgb(242 137 92 / 13%), transparent 72%);
+        "
         aria-hidden="true"
-      >
-      </div>
+      ></div>
 
       <div class="relative rounded-[16px] border border-rule bg-bg-2 p-7 sm:p-9">
         <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -99,17 +100,13 @@ const INCLUDED = [
         </p>
 
         <ul class="m-0 mt-7 flex list-none flex-col gap-5 p-0">
-          {
-            INCLUDED.map((item) => (
-              <li class="flex gap-3">
-                <span class="mt-[7px] size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-                <span class="flex flex-col gap-1">
-                  <span class="text-[14.5px] font-medium text-fg">{item.title}</span>
-                  <span class="text-[13.5px] leading-[1.6] text-fg/50 text-pretty">{item.body}</span>
-                </span>
-              </li>
-            ))
-          }
+          {INCLUDED.map((item) => <li class="flex gap-3">
+            <span class="mt-[7px] size-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+            <span class="flex flex-col gap-1">
+              <span class="text-[14.5px] font-medium text-fg">{item.title}</span>
+              <span class="text-[13.5px] leading-[1.6] text-fg/50 text-pretty">{item.body}</span>
+            </span>
+          </li>)}
         </ul>
 
         {/*
@@ -121,32 +118,26 @@ const INCLUDED = [
           could never be repointed.
         */}
         <div class="mt-8 flex flex-wrap items-center gap-3">
-          {
-            SHIPPED ? (
-              <>
-                <Button href="/buy" size="lg">
-                  Buy a licence
-                </Button>
-                <Button href="/download" variant="secondary" size="lg">
-                  <AppleGlyph size={16} />
-                  Download for macOS
-                </Button>
-              </>
-            ) : (
-              <Button href={REPO_URL} size="lg" external>
-                Read the source ↗
+          {SHIPPED ? (
+            <>
+              <Button href="/buy" size="lg"> Buy a licence </Button>
+              <Button href="/download" variant="secondary" size="lg">
+                <AppleGlyph size={16} />
+                Download for macOS
               </Button>
-            )
-          }
+            </>
+          ) : (
+            <Button href={REPO_URL} size="lg" external> Read the source ↗ </Button>
+          )}
         </div>
 
         <p class="m-0 mt-6 text-[13px] leading-[1.6] text-fg-muted text-pretty">
           {TRIAL.sentence} No account, nothing to cancel, and the window lives in memory — quitting
-          and reopening starts another one. See <a href="/terms" class="underline underline-offset-2">
-            the terms
-          </a> and <a href={DOCS.licensing} class="underline underline-offset-2">
-            the reasoning behind them
-          </a>.
+          and reopening starts another one. See
+          <a href="/terms" class="underline underline-offset-2"> the terms </a> and
+          <a href={DOCS.licensing} class="underline underline-offset-2">
+            the reasoning behind them </a
+          >.
         </p>
       </div>
     </div>

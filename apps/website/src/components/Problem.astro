@@ -1,6 +1,6 @@
 ---
-import SectionHeader from "./SectionHeader.astro";
 import Logo from "./Logo.astro";
+import SectionHeader from "./SectionHeader.astro";
 
 /**
  * The clients, and the fan-in. Four is not a round number chosen for the
@@ -59,26 +59,28 @@ const EVIDENCE = [
 
 <section
   class="relative overflow-hidden py-[96px]"
-  style="background:linear-gradient(180deg,#131419 0%,#0B0C0F 100%)"
+  style="background: linear-gradient(180deg, #131419 0%, #0b0c0f 100%)"
 >
   <div
     class="pointer-events-none absolute inset-x-0 -bottom-[260px] h-[540px]"
-    style="background:radial-gradient(46% 58% at 50% 100%,rgb(242 137 92 / 16%),transparent 70%)"
+    style="background: radial-gradient(46% 58% at 50% 100%, rgb(242 137 92 / 16%), transparent 70%)"
     aria-hidden="true"
-  >
-  </div>
+  ></div>
 
   <div class="wrap relative flex flex-wrap items-start gap-16">
-    <SectionHeader eyebrow="The credentials" heading="A brokerage refresh token, sitting in a file beside the code.">
+    <SectionHeader
+      eyebrow="The credentials"
+      heading="A brokerage refresh token, sitting in a file beside the code."
+    >
       <p class="m-0 text-[16px] leading-[1.6] text-fg-dim text-pretty">
         Every MCP client spawns its own copy of every stdio server, each with its own environment.
         Four servers kept a <code class="font-mono text-[14.5px]">.mcp.json</code> holding real
         secrets in plaintext — readable by anything running as you.
       </p>
       <p class="m-0 text-[14px] leading-[1.6] text-fg-muted text-pretty">
-        One careless <code class="font-mono text-[13px]">git add</code> from being published. Nothing
-        was auditable, and nothing was shared. Those four sets are in the Keychain now and their
-        configs point here instead; the shape of the problem is why.
+        One careless <code class="font-mono text-[13px]">git add</code> from being published.
+        Nothing was auditable, and nothing was shared. Those four sets are in the Keychain now and
+        their configs point here instead; the shape of the problem is why.
       </p>
 
       {/*
@@ -89,31 +91,27 @@ const EVIDENCE = [
         paragraph above checkable.
       */}
       <ul class="m-0 mt-2 flex list-none flex-col gap-2.5 p-0">
-        {
-          EVIDENCE.map((e) => (
-            <li>
-              <a
-                href={e.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="group flex items-baseline gap-2.5 text-[13px] leading-[1.55] text-fg-muted transition-colors hover:text-fg-dim"
+        {EVIDENCE.map((e) => <li>
+          <a
+            href={e.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="group flex items-baseline gap-2.5 text-[13px] leading-[1.55] text-fg-muted transition-colors hover:text-fg-dim"
+          >
+            <span class="shrink-0 font-mono text-[12px] font-semibold text-accent-hi">
+              {e.figure}
+            </span>
+            <span class="text-pretty">
+              {e.detail}
+              <span
+                class="ml-1 inline-block text-fg/25 transition-colors group-hover:text-accent-hi"
+                aria-hidden="true"
               >
-                <span class="shrink-0 font-mono text-[12px] font-semibold text-accent-hi">
-                  {e.figure}
-                </span>
-                <span class="text-pretty">
-                  {e.detail}
-                  <span
-                    class="ml-1 inline-block text-fg/25 transition-colors group-hover:text-accent-hi"
-                    aria-hidden="true"
-                  >
-                    ↗
-                  </span>
-                </span>
-              </a>
-            </li>
-          ))
-        }
+                ↗
+              </span>
+            </span>
+          </a>
+        </li>)}
       </ul>
 
       <p class="m-0 text-[13px] leading-[1.6] text-fg/45 text-pretty">
@@ -132,34 +130,34 @@ const EVIDENCE = [
           </span>
         </div>
         <div class="flex flex-col gap-3">
-          {
-            CLIENTS.map((c) => (
-              <div class="flex items-center gap-3">
-                <span class="basis-[118px] shrink-0 rounded-[9px] border border-white/8 bg-white/6 py-2.5 text-center text-[12.5px] font-medium">
-                  {c.name}
-                </span>
-                <svg viewBox="0 0 80 12" class="h-3 w-20 shrink-0" aria-hidden="true">
-                  <path
-                    d="M2 6 H64"
-                    stroke="var(--color-accent)"
-                    stroke-width="2"
-                    class="lane"
-                    style={`animation-delay:${c.delay}`}
-                  />
-                  <path d="M62 2 L72 6 L62 10 Z" fill="var(--color-accent)" />
-                </svg>
-                <span class="flex-1 rounded-[9px] border border-accent/20 bg-accent/9 px-3.5 py-2.5 font-mono text-[12.5px] font-semibold text-accent-hi">
-                  own process · own secret
-                </span>
-              </div>
-            ))
-          }
+          {CLIENTS.map((c) => <div class="flex items-center gap-3">
+            <span
+              class="basis-[118px] shrink-0 rounded-[9px] border border-white/8 bg-white/6 py-2.5 text-center text-[12.5px] font-medium"
+            >
+              {c.name}
+            </span>
+            <svg viewBox="0 0 80 12" class="h-3 w-20 shrink-0" aria-hidden="true">
+              <path
+                d="M2 6 H64"
+                stroke="var(--color-accent)"
+                stroke-width="2"
+                class="lane"
+                style={`animation-delay:${c.delay}`}
+              />
+              <path d="M62 2 L72 6 L62 10 Z" fill="var(--color-accent)" />
+            </svg>
+            <span
+              class="flex-1 rounded-[9px] border border-accent/20 bg-accent/9 px-3.5 py-2.5 font-mono text-[12.5px] font-semibold text-accent-hi"
+            >
+              own process · own secret
+            </span>
+          </div>)}
         </div>
       </div>
 
       <div
         class="flex flex-col gap-5.5 rounded-lg border border-ok/24 p-8"
-        style="background:linear-gradient(180deg,rgb(62 158 99/8%),rgb(255 255 255/3%))"
+        style="background: linear-gradient(180deg, rgb(62 158 99/8%), rgb(255 255 255/3%))"
       >
         <div class="flex items-center gap-2.5">
           <span class="text-[14.5px] font-semibold">One supervisor holds them</span>
@@ -169,13 +167,11 @@ const EVIDENCE = [
         </div>
         <div class="flex items-center gap-3">
           <div class="flex shrink-0 flex-col gap-2">
-            {
-              CLIENTS.map((c) => (
-                <span class="w-[132px] rounded-sm border border-white/8 bg-white/6 py-2 text-center text-[12px] font-medium">
-                  {c.name}
-                </span>
-              ))
-            }
+            {CLIENTS.map((c) => <span
+              class="w-[132px] rounded-sm border border-white/8 bg-white/6 py-2 text-center text-[12px] font-medium"
+            >
+              {c.name}
+            </span>)}
           </div>
           <svg
             viewBox="0 0 60 148"
@@ -186,13 +182,13 @@ const EVIDENCE = [
             aria-hidden="true"
           >
             <path d="M0 16 C36 16 24 74 52 74" class="lane" />
-            <path d="M0 54 C36 54 30 74 52 74" class="lane" style="animation-delay:.12s" />
-            <path d="M0 94 C36 94 30 74 52 74" class="lane" style="animation-delay:.24s" />
-            <path d="M0 132 C36 132 24 74 52 74" class="lane" style="animation-delay:.36s" />
+            <path d="M0 54 C36 54 30 74 52 74" class="lane" style="animation-delay: 0.12s" />
+            <path d="M0 94 C36 94 30 74 52 74" class="lane" style="animation-delay: 0.24s" />
+            <path d="M0 132 C36 132 24 74 52 74" class="lane" style="animation-delay: 0.36s" />
           </svg>
           <div
             class="flex shrink-0 flex-col items-center gap-2 rounded-2xl border border-accent/28 px-4.5 py-4"
-            style="background:linear-gradient(180deg,rgb(255 208 138/14%),rgb(242 137 92/8%))"
+            style="background: linear-gradient(180deg, rgb(255 208 138/14%), rgb(242 137 92/8%))"
           >
             <Logo size={38} />
             <span class="text-[11.5px] font-semibold text-accent-hi">Bastion.app</span>

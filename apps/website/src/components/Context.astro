@@ -47,49 +47,53 @@ const share = (parseFloat(CONTEXT.facadeTokens) / parseFloat(CONTEXT.tokens)) * 
       <p class="m-0 text-[16px] leading-[1.6] text-fg-dim text-pretty">
         Every client wired to a profile is sent every tool definition that profile's server exposes
         before it can call one, and holds them for the whole conversation. That is the largest fixed
-        charge a shared gateway imposes: <code class="font-mono text-[14.5px]">{CONTEXT.profile}</code
-        > is {CONTEXT.tools} tools and about {CONTEXT.tokens} tokens, in every editor that opens it, every
-        time one starts.
+        charge a shared gateway imposes:
+        <code class="font-mono text-[14.5px]">{CONTEXT.profile}</code> is {CONTEXT.tools} tools and
+        about {CONTEXT.tokens} tokens, in every editor that opens it, every time one starts.
       </p>
       <p class="m-0 text-[15px] leading-[1.6] text-fg/55 text-pretty">
-        <strong class="font-semibold text-fg/80">Load tools on demand</strong> serves {
-          CONTEXT.facadeTools
-        } tools in their place — a search, a describe and a call — and the same profile connects at
-        about {CONTEXT.facadeTokens}. The full searchable index costs {CONTEXT.indexTokens}, and only
-        if something asks for it. Nothing becomes unreachable, and Bastion measures both numbers itself:
-        the profile row carries the figure rather than leaving it to be inferred.
+        <strong class="font-semibold text-fg/80">Load tools on demand</strong> serves
+        {CONTEXT.facadeTools} tools in their place — a search, a describe and a call — and the same
+        profile connects at about {CONTEXT.facadeTokens}. The full searchable index costs
+        {CONTEXT.indexTokens}, and only if something asks for it. Nothing becomes unreachable, and
+        Bastion measures both numbers itself: the profile row carries the figure rather than leaving
+        it to be inferred.
       </p>
 
       {/* The trade, in the same accent-rule treatment `HowItWorks` gives the
           thing it admits to giving up. It is not a caveat in small print
           because the switch ships on, and this is what that costs. */}
-      <p class="m-0 border-l-2 border-accent pl-4 text-[14.5px] leading-[1.6] text-fg/70 text-pretty">
+      <p
+        class="m-0 border-l-2 border-accent pl-4 text-[14.5px] leading-[1.6] text-fg/70 text-pretty"
+      >
         What it costs is on the client's side, and the switch says so: every call reaches the editor
         as <code class="font-mono text-[13.5px]">bastion_call_tool</code>, or
         <code class="font-mono text-[13.5px]">bastion_call_write_tool</code> for a write, so the
-        editor's approval rules cover a server's reads and its writes rather than each tool. Bastion's
-        own write gate is unaffected — a write tool is still absent from the index and still refused by
-        the dispatcher. If you rely on per-tool approval in an editor, turn it off in Settings.
+        editor's approval rules cover a server's reads and its writes rather than each tool.
+        Bastion's own write gate is unaffected — a write tool is still absent from the index and
+        still refused by the dispatcher. If you rely on per-tool approval in an editor, turn it off
+        in Settings.
       </p>
       {/* Named on the page and not only in the app, because the reader likeliest
           to be reading this is running the one client the figures above do not
           describe. A number promised to somebody it will never reach is worse
           than a number left out. */}
       <p class="m-0 text-[13px] leading-[1.6] text-fg/45 text-pretty">
-        {CONTEXT.skips.join(" and ")} already {CONTEXT.skips.length === 1 ? "loads" : "load"} a tool's
-        schema on demand, so Bastion serves {CONTEXT.skips.length === 1 ? "it" : "them"} the real list
-        whatever a profile says — fronting a client that defers by itself would buy back the names and
-        take its own tool search with it. The figures above are what every other client pays.
+        {CONTEXT.skips.join(" and ")} already {CONTEXT.skips.length === 1 ? "loads" : "load"} a
+        tool's schema on demand, so Bastion serves {CONTEXT.skips.length === 1 ? "it" : "them"} the
+        real list whatever a profile says — fronting a client that defers by itself would buy back
+        the names and take its own tool search with it. The figures above are what every other
+        client pays.
       </p>
       <p class="m-0 text-[13px] leading-[1.6] text-fg/45 text-pretty">
-        MCP has no method for fetching a schema later — <code class="font-mono text-[12px]"
-          >inputSchema</code
-        > is required in a <code class="font-mono text-[12px]">tools/list</code> entry — so an index and
-        a dispatcher is the only shape lazy discovery can take. Doing it in the gateway is what keeps
-        it honest: the call is opened back up into the ordinary <code class="font-mono text-[12px]"
-          >tools/call</code
-        > it stands for before the audit chain, the Activity window or the write gate sees the frame,
-        so all three go on naming the real tool. A facade bought as a server cannot do that.
+        MCP has no method for fetching a schema later —
+        <code class="font-mono text-[12px]">inputSchema</code> is required in a
+        <code class="font-mono text-[12px]">tools/list</code> entry — so an index and a dispatcher
+        is the only shape lazy discovery can take. Doing it in the gateway is what keeps it honest:
+        the call is opened back up into the ordinary
+        <code class="font-mono text-[12px]">tools/call</code> it stands for before the audit chain,
+        the Activity window or the write gate sees the frame, so all three go on naming the real
+        tool. A facade bought as a server cannot do that.
       </p>
     </SectionHeader>
 
@@ -125,8 +129,7 @@ const share = (parseFloat(CONTEXT.facadeTokens) / parseFloat(CONTEXT.tokens)) * 
               <div
                 class="h-2.5 rounded-full bg-ok"
                 style={`width:max(${share.toFixed(1)}%,5px)`}
-              >
-              </div>
+              ></div>
             </div>
           </div>
         </div>
@@ -138,9 +141,8 @@ const share = (parseFloat(CONTEXT.facadeTokens) / parseFloat(CONTEXT.tokens)) * 
             {CONTEXT.cut}
           </span>
           <span class="text-[13.5px] leading-[1.5] text-fg-dim text-pretty">
-            fewer tokens to hand a client the same server. The index it can ask for costs {
-              CONTEXT.indexTokens
-            }.
+            fewer tokens to hand a client the same server. The index it can ask for costs
+            {CONTEXT.indexTokens}.
           </span>
         </div>
 
@@ -153,18 +155,18 @@ const share = (parseFloat(CONTEXT.facadeTokens) / parseFloat(CONTEXT.tokens)) * 
       <div class="flex flex-col gap-4 rounded-lg border border-white/9 bg-white/[2.5%] p-8">
         <h3 class="eyebrow m-0 text-fg-muted">What the client is served instead</h3>
         <dl class="m-0 flex flex-col">
-          {
-            CONTEXT.facade.map((t) => (
-              <div class="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b border-rule py-3.5 last:border-b-0 last:pb-0">
-                <dt class="basis-[172px] shrink-0 font-mono text-[12.5px] text-accent-hi">
-                  {t.name}
-                </dt>
-                <dd class="m-0 flex-1 basis-[220px] text-[13.5px] leading-[1.55] text-fg-dim text-pretty">
-                  {t.v}
-                </dd>
-              </div>
-            ))
-          }
+          {CONTEXT.facade.map((t) => <div
+            class="flex flex-wrap items-baseline gap-x-5 gap-y-1 border-b border-rule py-3.5 last:border-b-0 last:pb-0"
+          >
+            <dt class="basis-[172px] shrink-0 font-mono text-[12.5px] text-accent-hi">
+              {t.name}
+            </dt>
+            <dd
+              class="m-0 flex-1 basis-[220px] text-[13.5px] leading-[1.55] text-fg-dim text-pretty"
+            >
+              {t.v}
+            </dd>
+          </div>)}
         </dl>
         <p class="m-0 text-[13px] leading-[1.6] text-fg/45 text-pretty">
           On by default, and one switch in Settings. Bastion decides per server: a listing with too

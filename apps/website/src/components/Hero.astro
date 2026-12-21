@@ -116,8 +116,20 @@ interface MenuRow {
 const MENU: MenuRow[] = [
   { name: "prod/shopify", state: "running", tone: "text-ok-ink", active: true },
   { name: "acme/keycloak", state: "running", tone: "text-ok-ink", active: false },
-  { name: "staging/shopify", state: "needs a credential", tone: "text-warn", active: false, dim: true },
-  { name: "home/unifi-network", state: "idle · stopped", tone: "text-fg/35", active: false, dim: true },
+  {
+    name: "staging/shopify",
+    state: "needs a credential",
+    tone: "text-warn",
+    active: false,
+    dim: true,
+  },
+  {
+    name: "home/unifi-network",
+    state: "idle · stopped",
+    tone: "text-fg/35",
+    active: false,
+    dim: true,
+  },
   { name: "lab/unifi-network", state: "writes on", tone: "text-warn", active: false },
 ];
 
@@ -133,10 +145,16 @@ const CALLS = [
       difference was .28 against .26 and a 10s breathe this no longer has. */}
   <div
     class="pointer-events-none absolute inset-x-0 -top-[200px] h-[680px]"
-    style="background:radial-gradient(58% 68% at 50% 0%,rgb(242 137 92 / 26%) 0%,rgb(242 137 92 / 5%) 46%,transparent 72%)"
+    style="
+      background: radial-gradient(
+        58% 68% at 50% 0%,
+        rgb(242 137 92 / 26%) 0%,
+        rgb(242 137 92 / 5%) 46%,
+        transparent 72%
+      );
+    "
     aria-hidden="true"
-  >
-  </div>
+  ></div>
 
   <div class="wrap relative flex flex-wrap items-center gap-16">
     <div class="flex min-w-[min(400px,100%)] flex-1 basis-[568px] flex-col gap-6">
@@ -150,12 +168,11 @@ const CALLS = [
             indicator for something that is not live. */}
         <span
           class:list={["size-1.5 rounded-full", SHIPPED ? "bg-ok-ink" : "bg-warn"]}
-          aria-hidden="true"></span>
-        {
-          SHIPPED
-            ? `${APP_VERSION} · signed, notarized, and sold direct`
-            : "Early · the gateway serves a real server end to end"
-        }
+          aria-hidden="true"
+        ></span>
+        {SHIPPED
+          ? `${APP_VERSION} · signed, notarized, and sold direct`
+          : "Early · the gateway serves a real server end to end"}
       </div>
 
       {/* Two-tone, which is cupertino's treatment and replaces the white-into-grey
@@ -179,28 +196,20 @@ const CALLS = [
           download and the argument was the whole offer; now the argument is
           still one click away, but it is not the primary action any more. */}
       <div class="flex flex-wrap items-center gap-3.5 pt-1">
-        {
-          SHIPPED ? (
-            <>
-              <Button href="/download" size="lg">
-                <AppleGlyph size={16} />
-                Download for macOS
-              </Button>
-              <Button href="#how" variant="secondary" size="lg">
-                How it works →
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button href="#how" size="lg">
-                How it works →
-              </Button>
-              <Button href="#rules" variant="secondary" size="lg">
-                The five rules
-              </Button>
-            </>
-          )
-        }
+        {SHIPPED ? (
+          <>
+            <Button href="/download" size="lg">
+              <AppleGlyph size={16} />
+              Download for macOS
+            </Button>
+            <Button href="#how" variant="secondary" size="lg"> How it works → </Button>
+          </>
+        ) : (
+          <>
+            <Button href="#how" size="lg"> How it works → </Button>
+            <Button href="#rules" variant="secondary" size="lg"> The five rules </Button>
+          </>
+        )}
       </div>
 
       <span class="text-[12.5px] text-fg-muted">
@@ -216,57 +225,47 @@ const CALLS = [
         {/* Four tabs, one file. The first is lit only so the stack reads as tabs
             rather than as a row of chips; nothing behind them differs. */}
         <div class="flex gap-1 border-b border-white/8 bg-white/5 px-1.5 pt-1.5">
-          {
-            CLIENTS.map((name, i) => (
-              <span
-                class:list={[
-                  "truncate rounded-t-[7px] px-2.5 py-2 text-[11.5px]",
-                  i === 0 ? "bg-bg-3 font-semibold text-fg" : "text-fg/45",
-                ]}
-              >
-                {name}
-              </span>
-            ))
-          }
+          {CLIENTS.map((name, i) => <span
+            class:list={[
+              "truncate rounded-t-[7px] px-2.5 py-2 text-[11.5px]",
+              i === 0 ? "bg-bg-3 font-semibold text-fg" : "text-fg/45",
+            ]}
+          >
+            {name}
+          </span>)}
         </div>
         {/* Indented with an inline `padding-left` rather than a `pl-*` class per
             depth: the gutter column has to stay at x=0 for the marks to line up,
             so the indent belongs to the text span, and five depths of Tailwind
             class would be five strings saying `d * 11`. */}
         <div class="flex flex-col py-3 font-mono text-[11.5px] leading-[1.75]">
-          {
-            CONFIG.map((l) => (
-              <div
-                class:list={[
-                  "flex gap-2 px-3.5",
-                  l.mark === "-" && "bg-danger/8",
-                  l.mark === "+" && "bg-ok/10",
-                ]}
-              >
-                <span
-                  class:list={[
-                    "w-2 shrink-0 select-none",
-                    l.mark === "-"
-                      ? "text-danger-ink/75"
-                      : l.mark === "+"
-                        ? "text-ok-ink/75"
-                        : "text-transparent",
-                  ]}
-                  aria-hidden="true"
-                >
-                  {l.mark ?? "·"}
-                </span>
-                <span class="min-w-0 break-all" style={`padding-left:${l.d * 11}px`}>
-                  <span class={l.mark === "-" ? "text-fg/38" : "text-fg/70"}>{l.text}</span>
-                  {l.val && (
-                    <span class={l.tone ?? (l.mark === "-" ? "text-fg/38" : "text-fg/55")}>
-                      {l.val}
-                    </span>
-                  )}
-                </span>
-              </div>
-            ))
-          }
+          {CONFIG.map((l) => <div
+            class:list={[
+              "flex gap-2 px-3.5",
+              l.mark === "-" && "bg-danger/8",
+              l.mark === "+" && "bg-ok/10",
+            ]}
+          >
+            <span
+              class:list={[
+                "w-2 shrink-0 select-none",
+                l.mark === "-"
+                  ? "text-danger-ink/75"
+                  : l.mark === "+"
+                    ? "text-ok-ink/75"
+                    : "text-transparent",
+              ]}
+              aria-hidden="true"
+            >
+              {l.mark ?? "·"}
+            </span>
+            <span class="min-w-0 break-all" style={`padding-left:${l.d * 11}px`}>
+              <span class={l.mark === "-" ? "text-fg/38" : "text-fg/70"}>{l.text}</span>
+              {l.val && <span class={l.tone ?? (l.mark === "-" ? "text-fg/38" : "text-fg/55")}>
+                {l.val}
+              </span>}
+            </span>
+          </div>)}
         </div>
       </div>
       <span class="sr-only">
@@ -316,7 +315,7 @@ const CALLS = [
       the same five profiles in the same states as `DemoSeed.profiles`. */}
   <div
     class="relative mx-auto -mb-px mt-[72px] w-full max-w-[1160px] overflow-hidden rounded-t-2xl border border-b-0 border-rule-2"
-    style="background:linear-gradient(180deg,#1B1D21 0%,#101114 100%)"
+    style="background: linear-gradient(180deg, #1b1d21 0%, #101114 100%)"
   >
     <div
       class="flex h-[27px] items-center justify-between border-b border-white/7 bg-white/8 px-3.5"
@@ -373,21 +372,17 @@ const CALLS = [
           </div>
         </div>
         <div class="flex flex-col gap-px px-1.5 pb-2.5 pt-1.5">
-          {
-            MENU.map((m) => (
-              <div
-                class:list={[
-                  "flex items-center justify-between rounded-[7px] px-2.5 py-2",
-                  m.active && "bg-white/6",
-                ]}
-              >
-                <span class:list={["font-mono text-[12px]", m.dim ? "text-fg/50" : "text-fg"]}>
-                  {m.name}
-                </span>
-                <span class:list={["font-mono text-[10.5px]", m.tone]}>{m.state}</span>
-              </div>
-            ))
-          }
+          {MENU.map((m) => <div
+            class:list={[
+              "flex items-center justify-between rounded-[7px] px-2.5 py-2",
+              m.active && "bg-white/6",
+            ]}
+          >
+            <span class:list={["font-mono text-[12px]", m.dim ? "text-fg/50" : "text-fg"]}>
+              {m.name}
+            </span>
+            <span class:list={["font-mono text-[10.5px]", m.tone]}>{m.state}</span>
+          </div>)}
           <div class="mx-2.5 my-1.5 h-px bg-white/9"></div>
           <div class="flex items-center justify-between px-2.5 py-2">
             <span class="text-[12px]">Gateway</span>
@@ -412,21 +407,17 @@ const CALLS = [
             two lines. What this panel adds is what the gateway then records. */}
         <span class="font-mono text-[11px] text-fg-muted">Activity · prod/shopify</span>
         <div class="flex flex-col gap-[7px]">
-          {
-            CALLS.map((c) => (
-              <div
-                class:list={[
-                  "flex items-center gap-2.5 rounded-[9px] border px-2.5 py-2.5",
-                  c.lit ? "border-accent/20 bg-accent/9" : "border-white/8 bg-white/4",
-                ]}
-              >
-                <code class:list={["font-mono text-[11.5px]", c.lit ? "text-accent-hi" : "text-fg/70"]}>
-                  {c.call}
-                </code>
-                <span class="ml-auto font-mono text-[10.5px] text-fg-muted">{c.meta}</span>
-              </div>
-            ))
-          }
+          {CALLS.map((c) => <div
+            class:list={[
+              "flex items-center gap-2.5 rounded-[9px] border px-2.5 py-2.5",
+              c.lit ? "border-accent/20 bg-accent/9" : "border-white/8 bg-white/4",
+            ]}
+          >
+            <code class:list={["font-mono text-[11.5px]", c.lit ? "text-accent-hi" : "text-fg/70"]}>
+              {c.call}
+            </code>
+            <span class="ml-auto font-mono text-[10.5px] text-fg-muted">{c.meta}</span>
+          </div>)}
         </div>
       </div>
     </div>

@@ -30,6 +30,7 @@
  * and 404ing in production.
  */
 import { Picture } from "astro:assets";
+
 import chatShot from "../assets/shots/chat.png";
 import clientShot from "../assets/shots/client.png";
 import licenceShot from "../assets/shots/licence.png";
@@ -156,33 +157,34 @@ const plate = (image: (typeof shots)[number]["image"]) => {
 
     <div class="mt-14 flex flex-col gap-14">
       <Tour />
-      {
-        shots.map(({ image, id, title, body, alt }) => (
-          <figure id={`shot-${id}`} class="reveal m-0 scroll-mt-24">
-            {/* Widths are the rendered CSS widths, not the source's: the plate
+      {shots.map(({ image, id, title, body, alt }) => <figure
+        id={`shot-${id}`}
+        class="reveal m-0 scroll-mt-24"
+      >
+        {/* Widths are the rendered CSS widths, not the source's: the plate
                 is drawn at `css` and the largest candidate is its 2x. avif then
                 webp, with the PNG as the fallback the <picture> keeps. */}
-            <Picture
-              src={image}
-              alt={alt}
-              widths={plate(image).widths}
-              sizes={plate(image).sizes}
-              formats={["avif", "webp"]}
-              fallbackFormat="png"
-              style={plate(image).style}
-              class="mx-auto block h-auto w-full rounded-[14px] border border-rule-2 shadow-[0_24px_60px_-34px_rgb(0_0_0/90%)]"
-            />
-            <figcaption class="mt-5 flex flex-wrap items-start gap-x-16 gap-y-2">
-              <h3 class="m-0 flex-1 basis-[456px] font-display text-[20px] font-semibold tracking-[-0.03em] text-fg">
-                {title}
-              </h3>
-              <p class="m-0 flex-1 basis-[456px] text-[14.5px] leading-[1.65] text-fg-dim text-pretty">
-                {body}
-              </p>
-            </figcaption>
-          </figure>
-        ))
-      }
+        <Picture
+          src={image}
+          alt={alt}
+          widths={plate(image).widths}
+          sizes={plate(image).sizes}
+          formats={["avif", "webp"]}
+          fallbackFormat="png"
+          style={plate(image).style}
+          class="mx-auto block h-auto w-full rounded-[14px] border border-rule-2 shadow-[0_24px_60px_-34px_rgb(0_0_0/90%)]"
+        />
+        <figcaption class="mt-5 flex flex-wrap items-start gap-x-16 gap-y-2">
+          <h3
+            class="m-0 flex-1 basis-[456px] font-display text-[20px] font-semibold tracking-[-0.03em] text-fg"
+          >
+            {title}
+          </h3>
+          <p class="m-0 flex-1 basis-[456px] text-[14.5px] leading-[1.65] text-fg-dim text-pretty">
+            {body}
+          </p>
+        </figcaption>
+      </figure>)}
     </div>
   </div>
 </section>

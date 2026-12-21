@@ -1,4 +1,8 @@
 ---
+// `?raw`, not `readFileSync`. Vite resolves this against THIS file at build
+// time and inlines the bytes; a runtime read resolves against the bundled
+// chunk, which lands in dist/ and cannot see apps/apple at all.
+import eula from "../../../apple/EULA?raw";
 /**
  * The EULA, served from the file the app ships.
  *
@@ -19,11 +23,6 @@ import Nav from "../components/Nav.astro";
 // two 404s — on the page a buyer consents to at checkout.
 import { DOCS } from "../config";
 import Layout from "../layouts/Layout.astro";
-
-// `?raw`, not `readFileSync`. Vite resolves this against THIS file at build
-// time and inlines the bytes; a runtime read resolves against the bundled
-// chunk, which lands in dist/ and cannot see apps/apple at all.
-import eula from "../../../apple/EULA?raw";
 ---
 
 <Layout
@@ -37,15 +36,12 @@ import eula from "../../../apple/EULA?raw";
     </h1>
     <p class="mt-4 mb-0 max-w-[62ch] text-[16px] leading-[1.6] text-fg-dim text-pretty">
       This covers the signed builds. The source is separate and has
-      <a href={DOCS.sourceLicense} class="underline">
-        its own licence
-      </a>; the reasoning behind both is in
-      <a href={DOCS.licensing} class="underline">
-        docs/licensing.md
-      </a>.
+      <a href={DOCS.sourceLicense} class="underline"> its own licence </a>; the reasoning behind
+      both is in <a href={DOCS.licensing} class="underline"> docs/licensing.md </a>.
     </p>
     <pre
-      class="mt-10 mb-0 overflow-x-auto font-mono text-[13px] leading-[1.65] whitespace-pre-wrap text-fg/72">{eula}</pre>
+      class="mt-10 mb-0 overflow-x-auto font-mono text-[13px] leading-[1.65] whitespace-pre-wrap text-fg/72"
+      >{eula}</pre>
   </main>
   <Footer />
 </Layout>

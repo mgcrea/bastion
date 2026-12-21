@@ -76,7 +76,7 @@ const SIZES = {
 
 <a
   href={href}
-  {...external ? { target: "_blank", rel: "noopener" } : {}}
+  {...(external ? { target: "_blank", rel: "noopener" } : {})}
   {...rest}
   class:list={[
     "inline-flex items-center justify-center gap-1.5 text-center whitespace-nowrap transition-colors",

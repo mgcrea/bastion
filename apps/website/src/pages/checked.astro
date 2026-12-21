@@ -1,4 +1,5 @@
 ---
+import Button from "../components/Button.astro";
 /**
  * The claims, and the command that fails when one stops being true.
  *
@@ -23,7 +24,6 @@
 import Footer from "../components/Footer.astro";
 import Nav from "../components/Nav.astro";
 import SectionHeader from "../components/SectionHeader.astro";
-import Button from "../components/Button.astro";
 import { DOCS, GATEWAY, REPO_URL, SITE_URL } from "../config";
 import Layout from "../layouts/Layout.astro";
 
@@ -160,7 +160,11 @@ const schema = {
 };
 ---
 
-<Layout title="What Bastion checks — verifiable security claims" description={description} schema={schema}>
+<Layout
+  title="What Bastion checks — verifiable security claims"
+  description={description}
+  schema={schema}
+>
   <Nav />
 
   <main id="main" tabindex="-1">
@@ -205,15 +209,11 @@ const schema = {
               credential, no account and no profile, so you can run them too.
             </p>
             <div class="mt-5 flex flex-col gap-1.5 font-mono text-[12px] leading-[1.6]">
-              {
-                SUITES.map((s) => (
-                  <span class="text-fg/55">
-                    <span class="text-fg/30">$ </span>
-                    {s.target}
-                    <span class="ml-2 text-fg/25">· {s.checks.length} asserted</span>
-                  </span>
-                ))
-              }
+              {SUITES.map((s) => <span class="text-fg/55">
+                <span class="text-fg/30">$ </span>
+                {s.target}
+                <span class="ml-2 text-fg/25">· {s.checks.length} asserted</span>
+              </span>)}
             </div>
           </div>
           <p class="m-0 text-[13px] leading-[1.6] text-fg/45 text-pretty">
@@ -231,49 +231,42 @@ const schema = {
       </div>
     </section>
 
-    {
-      SUITES.map((suite) => (
-        <section class="border-t border-rule-2 py-[72px]">
-          <div class="wrap flex flex-wrap items-start gap-x-16 gap-y-8">
-            <div class="flex min-w-[min(300px,100%)] flex-1 basis-[340px] flex-col gap-3">
-              <span class="font-mono text-[13px] font-semibold text-accent-hi">$ {suite.target}</span>
-              <p class="m-0 text-[14px] leading-[1.6] text-fg-dim text-pretty">{suite.blurb}</p>
-              <a
-                href={suite.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="font-mono text-[12px] text-fg-muted underline decoration-fg/20 underline-offset-2 transition-colors hover:text-accent-hi"
-              >
-                {suite.script} ↗
-              </a>
-            </div>
+    {SUITES.map((suite) => <section class="border-t border-rule-2 py-[72px]">
+      <div class="wrap flex flex-wrap items-start gap-x-16 gap-y-8">
+        <div class="flex min-w-[min(300px,100%)] flex-1 basis-[340px] flex-col gap-3">
+          <span class="font-mono text-[13px] font-semibold text-accent-hi">$ {suite.target}</span>
+          <p class="m-0 text-[14px] leading-[1.6] text-fg-dim text-pretty">{suite.blurb}</p>
+          <a
+            href={suite.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="font-mono text-[12px] text-fg-muted underline decoration-fg/20 underline-offset-2 transition-colors hover:text-accent-hi"
+          >
+            {suite.script} ↗
+          </a>
+        </div>
 
-            <ul class="m-0 flex min-w-[min(340px,100%)] flex-1 basis-[520px] list-none flex-col gap-6 p-0">
-              {suite.checks.map((c) => (
-                <li class="flex gap-3.5">
-                  <span
-                    class="mt-[7px] size-1.5 shrink-0 rounded-full bg-ok"
-                    aria-hidden="true"
-                  />
-                  <span class="flex flex-col gap-1.5">
-                    <span class="text-[14.5px] leading-[1.4] font-medium text-fg">{c.what}</span>
-                    <span class="text-[13.5px] leading-[1.62] text-fg/50 text-pretty">
-                      {spans(c.how).map((part, i) =>
-                        i % 2 === 1 ? (
-                          <code class="font-mono text-[12.5px] text-fg/72">{part}</code>
-                        ) : (
-                          part
-                        ),
-                      )}
-                    </span>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </section>
-      ))
-    }
+        <ul
+          class="m-0 flex min-w-[min(340px,100%)] flex-1 basis-[520px] list-none flex-col gap-6 p-0"
+        >
+          {suite.checks.map((c) => <li class="flex gap-3.5">
+            <span class="mt-[7px] size-1.5 shrink-0 rounded-full bg-ok" aria-hidden="true" />
+            <span class="flex flex-col gap-1.5">
+              <span class="text-[14.5px] leading-[1.4] font-medium text-fg">{c.what}</span>
+              <span class="text-[13.5px] leading-[1.62] text-fg/50 text-pretty">
+                {spans(c.how).map((part, i) =>
+                  i % 2 === 1 ? (
+                    <code class="font-mono text-[12.5px] text-fg/72">{part}</code>
+                  ) : (
+                    part
+                  ),
+                )}
+              </span>
+            </span>
+          </li>)}
+        </ul>
+      </div>
+    </section>)}
 
     {/*
       The limits, and they are not a disclaimer bolted on at the end. A page
@@ -318,8 +311,8 @@ const schema = {
             </span>
             <span class="text-[13.5px] leading-[1.62] text-fg/50 text-pretty">
               It proves an export came from this Mac and was not altered afterwards. It does not
-              prove the log was not curated before it was signed, and it means nothing to a recipient
-              who has not been given the key some other way.
+              prove the log was not curated before it was signed, and it means nothing to a
+              recipient who has not been given the key some other way.
             </span>
           </li>
           <li class="flex flex-col gap-1.5">
@@ -351,12 +344,8 @@ const schema = {
           401 that exercises it.
         </p>
         <div class="flex flex-wrap items-center gap-3">
-          <Button href={REPO_URL} size="lg" external>
-            Read the source ↗
-          </Button>
-          <Button href="/#pricing" variant="secondary" size="lg">
-            What it costs
-          </Button>
+          <Button href={REPO_URL} size="lg" external> Read the source ↗ </Button>
+          <Button href="/#pricing" variant="secondary" size="lg"> What it costs </Button>
         </div>
       </div>
     </section>

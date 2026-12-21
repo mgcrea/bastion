@@ -36,21 +36,14 @@ if (unknown.length) {
 }
 ---
 
-<div
-  class="overflow-hidden border-y border-rule bg-bg-deep py-[30px]"
-  aria-hidden="true"
->
+<div class="overflow-hidden border-y border-rule bg-bg-deep py-[30px]" aria-hidden="true">
   <div class="marquee flex w-[200%]">
-    {
-      [0, 1].map(() => (
-        <div class="flex flex-1 gap-2.5 pr-2.5">
-          {PROFILES.map((p) => (
-            <span class="shrink-0 rounded-sm bg-white/[4.5%] px-3 py-[7px] font-mono text-[12.5px] text-fg-dim">
-              {p}
-            </span>
-          ))}
-        </div>
-      ))
-    }
+    {[0, 1].map(() => <div class="flex flex-1 gap-2.5 pr-2.5">
+      {PROFILES.map((p) => <span
+        class="shrink-0 rounded-sm bg-white/[4.5%] px-3 py-[7px] font-mono text-[12.5px] text-fg-dim"
+      >
+        {p}
+      </span>)}
+    </div>)}
   </div>
 </div>

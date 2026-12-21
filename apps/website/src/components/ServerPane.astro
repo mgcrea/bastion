@@ -36,6 +36,7 @@
  * with the bare section ids the nav uses.
  */
 import { Picture } from "astro:assets";
+
 import serverShot from "../assets/shots/server.png";
 import SectionHeader from "./SectionHeader.astro";
 ---
@@ -74,8 +75,8 @@ import SectionHeader from "./SectionHeader.astro";
     />
     <figcaption class="mt-5 max-w-[76ch] text-[14.5px] leading-[1.65] text-fg-dim text-pretty">
       prod is running; staging names the one variable it is waiting for and has therefore never
-      started — which is the state the popover above draws it in. The environment table underneath is
-      the server's own, read from its manifest rather than typed here, and the values behind the
+      started — which is the state the popover above draws it in. The environment table underneath
+      is the server's own, read from its manifest rather than typed here, and the values behind the
       secret badges are in the Keychain: this pane can set one and cannot show you one.
     </figcaption>
   </figure>

@@ -2483,7 +2483,7 @@ This release is mostly a hardening pass over the gateway, the supervisor and the
   revision has every list result declare how long it may be cached and by whom, and a client
   validates the whole result against that schema — so an absent `ttlMs` is not weaker caching, it
   is a discarded tool list. Claude Code 2.1.251 reports it as `Invalid result for tools/list:
-ttlMs expected number, received undefined`. Modern list results now carry both fields; legacy
+  ttlMs expected number, received undefined`. Modern list results now carry both fields; legacy
   ones still carry neither, because handing a 2025-11-25 client a field from a later revision is
   the same mistake pointing the other way.
 
