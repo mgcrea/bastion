@@ -264,6 +264,16 @@ When both are present, **OAuth wins over a typed key.** The opposite failure —
 its mirror, and the editor says which is in force. Signing out hands the key its
 job back.
 
+**Not implemented: client ID metadata documents (SEP-991) and DPoP (RFC 9449).**
+Registration is RFC 7591 only (`RemoteOAuth.swift` reads
+`registration_endpoint`). The official Swift SDK has both as of 1.0.0
+(2026-12-17), and on 2026-12-19 we decided not to adopt it here. Bastion is a
+proxy that rewrites raw frames (`Dialect.swift`), while the SDK's `Client` is an
+endpoint. Its OAuth is also bound to its async `HTTPClientTransport`, whereas the
+flow above is synchronous on purpose. That last point comes from a review of the
+1.0.0 source and wasn't re-checked. Revisit when a remote server refuses dynamic
+registration or requires either of the two.
+
 ## The traps, all of them measured
 
 Every one of these was found by running the thing, and none is documented where

@@ -26,7 +26,9 @@ TEAM_ID := 75QE9PRT3V
 # undici and the CA bundle); 24.22.3 is the November one (TLS server crash, http2
 # stream and memory bugs, SNI changing on resumption) and carries the same npm
 # 11.19.1; 24.24.0 is the December one and carries npm 11.21.3, so the floor
-# still holds.
+# still holds. Known bug in 24.24.0, open on 2026-12-21: TLS over a CONNECT proxy
+# can fail with "socket hang up" (nodejs/node#68144). Children inherit no proxy
+# variables, so only a profile that sets one should meet it.
 NODE_VERSION ?= 24.24.0
 # arm64 ONLY, and this is not a size optimisation dressed up as one. The app
 # itself has no x86_64 slice — a Release build of Bastion and bastion-bridge is
