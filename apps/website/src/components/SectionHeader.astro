@@ -19,8 +19,8 @@ export interface Props {
   /** The heading text. Passed rather than slotted so the slot is free for prose. */
   heading: string;
   tone?: "ground" | "paper";
-  /** `h2` everywhere except the hero-adjacent case; `h1` lives in Hero.astro. */
-  as?: "h2" | "h3";
+  /** `h2` by default; `h1` on a page this heading opens. The home page's `h1` is Hero.astro's. */
+  as?: "h1" | "h2" | "h3";
   id?: string;
   class?: string;
 }

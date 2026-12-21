@@ -3,11 +3,11 @@
 // `test/*.test.ts` runs in Node: the licence test imports the Node minter from
 // scripts/lib and asserts the Worker produces the same bytes, which is only a
 // meaningful claim if the Node side really runs in Node. `test/worker/` runs
-// inside workerd through @cloudflare/vitest-pool-workers, with a real D1 and the
+// inside workerd through @cloudflare/vitest-plugin, with a real D1 and the
 // bindings from wrangler.jsonc, because the handlers in src/index.ts are the
 // code that decides whether a paying customer gets a key, and they had no tests
 // at all for want of a `Request`, an `Env` and a database to hand them.
-import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-pool-workers";
+import { cloudflareTest, readD1Migrations } from "@cloudflare/vitest-plugin";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig(async () => ({

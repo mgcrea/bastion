@@ -16,17 +16,17 @@
     "cards": "node scripts/generate-release-cards.mjs"
   },
   "dependencies": {
-    "@astrojs/sitemap": "^3.7.4",
+    "@astrojs/sitemap": "^3.7.8",
     "@mgcrea/feedback-contract": "^0.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.3.4",
-    "sharp": "^0.35.4",
-    "tailwindcss": "^4.3.3"
+    "@tailwindcss/vite": "^4.3.5",
+    "astro": "^7.5.2",
+    "sharp": "^0.35.6",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.10",
+    "@astrojs/check": "^0.9.12",
     "typescript": "^6.0.3",
-    "wrangler": "^4.136.3"
+    "wrangler": "^4.176.0"
   },
   "engines": {
     "node": ">=24"
