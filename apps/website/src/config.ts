@@ -220,7 +220,8 @@ export const DIALECT = {
  * whole listing pays, and the page has to say so out loud, because the reader
  * likeliest to arrive here is running one of the clients the switch is never
  * applied to. `ToolFacade.clientsDeferringSchemas` is the authority, and it
- * gained Claude Desktop on 2026-09-08 once somebody actually measured it — so
+ * gained Claude Desktop on 2026-09-08 and Codex, the Antigravity CLI and Grok
+ * Build on 2026-12-21, each once somebody actually measured it — so
  * this list grows by reading, not by guessing, and the page moves with it.
  */
 export const CONTEXT = {
@@ -239,9 +240,15 @@ export const CONTEXT = {
    * exactly its current length and make `skips.length === 1` in `Context.astro`
    * a comparison TypeScript can prove false — an error, not a warning. The
    * singular and plural both have to stay reachable: this list is a reading, it
-   * grew to two on 2026-09-08, and the page has to keep reading correctly at one.
+   * grew to five on 2026-12-21, and the page has to keep reading correctly at one.
    */
-  skips: ["Claude Code", "Claude Desktop"] as readonly string[],
+  skips: [
+    "Claude Code",
+    "Claude Desktop",
+    "Codex",
+    "Antigravity CLI",
+    "Grok Build",
+  ] as readonly string[],
   /** The three tools a client is served instead, as the facade declares them. */
   facade: [
     {

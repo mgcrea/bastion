@@ -14,6 +14,13 @@ are taken from this file, which is the curated summary.
 - **Help › Check for Updates….** The Help menu checks for a new Bastion at once, as Settings ›
   Updates › Check Now does.
 
+### Changed
+
+- **Codex, Antigravity CLI and Grok Build get the real tool list.** All three now load a tool's
+  schema on demand by themselves, so Bastion no longer puts its own search tools in front of
+  theirs. For an older version that does not, set Fetches tool schemas itself to No in the
+  client's settings.
+
 ### Fixed
 
 - **Load tools on demand names the right tool for a write.** Search results and tool descriptions

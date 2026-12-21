@@ -152,6 +152,20 @@ nonisolated enum ToolFacade {
   /// identifies the CLIENT, not the conversation — so a split would have left
   /// one of the two modes wrong whichever way the entry went.
   ///
+  /// Codex, the Antigravity CLI and Grok Build went through the same probe on
+  /// 2026-12-21. Each reported both tokens as not available, then called the
+  /// tool with the right passphrase:
+  ///
+  /// - `codex`: codex-cli 0.179.0. Its source defers every MCP tool since
+  ///   0.142.2, with no threshold, when the model supports tool search. A model
+  ///   missing from its catalog can still get every schema up front, as can an
+  ///   older Codex, and the override is for those. The ChatGPT app reads the
+  ///   same file with the same token and was not probed.
+  /// - `antigravity`: agy 1.6.1. It writes each schema to disk and calls through
+  ///   `call_mcp_tool`, unless a tool is marked `eager`.
+  /// - `grok`: Grok Build 2.0.25, through `GetDynamicTools` and
+  ///   `CallDynamicTool`.
+  ///
   /// Matched exactly and case-sensitively against the FAMILY of the Keychain
   /// account the bearer token was issued to, which `ClientWiring.token(for:)`
   /// always writes from `client.id` — lowercase kebab. A fuzzy identity test on
@@ -165,7 +179,9 @@ nonisolated enum ToolFacade {
   /// on the id, every profile row but the first would fall through to "does not
   /// defer" and be fronted with the facade, which is the one thing Claude Code
   /// must not get.
-  static let clientsDeferringSchemas: Set<String> = ["claude-code", "claude-desktop"]
+  static let clientsDeferringSchemas: Set<String> = [
+    "claude-code", "claude-desktop", "codex", "antigravity", "grok",
+  ]
 
   /// Where one client's override lives, for `ClientDetail`'s picker and for the
   /// read below. Per client rather than per profile because a profile feeds
@@ -770,6 +786,9 @@ nonisolated enum ToolFacade {
       shown = "\(found.matches) of \(catalog.count) tools"
     }
 
+    // Only when a row above carries the mark: a legend for something that is not
+    // on screen sends a model looking for it.
+    let marked = found.rows.contains { writeTools.contains($0.name) }
     return notice + listing + "\n\n\(shown). Read a schema with \(describeName), then run it with "
       + callName + (marked ? ", or with \(callWriteName) if it is marked \(writeMark)." : ".")
   }
@@ -795,9 +814,6 @@ nonisolated enum ToolFacade {
   /// Returns nil for a name that is not in the catalog so the caller can answer
   /// with suggestions instead of an error — a model that mistypes a tool name
   /// and gets `-32602` retries the mistype, while one that gets three near
-    // Only when a row above carries the mark: a legend for something that is not
-    // on screen sends a model looking for it.
-    let marked = found.rows.contains { writeTools.contains($0.name) }
   /// misses picks the right one.
   static func describe(catalog: [[String: Any]], name: String) -> String? {
     guard let entry = catalog.first(where: { $0["name"] as? String == name }),

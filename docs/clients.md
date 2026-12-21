@@ -259,10 +259,10 @@ conversation. That is the largest fixed charge a shared gateway imposes:
 profile row in the window carries the figure, so it is readable rather than
 inferred.
 
-Some clients already handle this themselves. Claude Code and Claude Desktop both
-defer a tool's schema until something reaches for it, so their windows hold the
-names and almost nothing else. The editors and Codex are not known to, and take
-the whole listing on connect.
+Some clients already handle this themselves. Claude Code, Claude Desktop, Codex,
+the Antigravity CLI and Grok Build all defer a tool's schema until something
+reaches for it, so their windows hold the names at most. The editors and LM
+Studio are not known to, and take the whole listing on connect.
 
 Not known to is doing real work in that sentence. Bastion cannot see deferral
 from where it stands — it happens between the client and the model, above MCP,
@@ -270,9 +270,11 @@ and the gateway is served the same `tools/list` either way. Every entry is
 therefore a reading somebody took, and this page said the opposite about Claude
 Desktop until one was taken on 2026-09-08: wired a one-tool server carrying a
 freshly generated token in its schema, asked Desktop to quote it, watched it
-answer NOT AVAILABLE and then call the tool with that exact value. A client
-nobody has probed is listed as not deferring, which is the safe direction and
-not a claim about what it does.
+answer NOT AVAILABLE and then call the tool with that exact value. Codex 0.179.0,
+the Antigravity CLI 1.6.1 and Grok Build 2.0.25 did the same on 2026-12-21. The
+ChatGPT app shares Codex's entry and was not probed on its own. A client nobody
+has probed is listed as not deferring, which is the safe direction and not a
+claim about what it does.
 
 **Bastion never fronts a client that defers by itself**, whatever a profile says.
 That is not only because it would buy back the names and little else. It would
@@ -381,7 +383,8 @@ quietly do nothing.
 Override it to **No** if a client on that list is not actually deferring on this
 machine. For Claude Code, `ENABLE_TOOL_SEARCH=false`, a custom
 `ANTHROPIC_BASE_URL`, or a build before 2.1.191 all turn it off, and none of the
-three is visible from Bastion's side. Override it to **Yes** for a client that
+three is visible from Bastion's side. Codex before 0.142.2, or one running a
+model its catalog does not know, may not defer either. Override it to **Yes** for a client that
 has started deferring since the reading was taken — the picker is shown for every
 client, not only the ones on the list, for exactly that case.
 

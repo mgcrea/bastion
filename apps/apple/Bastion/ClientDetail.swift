@@ -596,7 +596,7 @@ struct ClientDetail: View {
       return
         "Across \(scope), \(client.displayName) is sent "
         + "\(ToolCost.phrase(bytes: full, partial: partial)) of tool definitions and loads "
-        + "each schema on demand, so its context holds the names."
+        + "each schema on demand, so its context holds the names at most."
     }
     guard fronted < full else {
       return

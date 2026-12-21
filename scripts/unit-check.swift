@@ -2466,9 +2466,16 @@ struct UnitCheck {
     // documented mechanism, which is exactly the shape of claim a test should not
     // have been pinning.
     check("Claude Desktop defers too, and is not fronted either", defers("claude-desktop"))
-    check("Cursor does not", !defers("cursor"))
+    // Measured 2026-12-21 with the same probe. Codex was asserted the other way
+    // here until then, untested.
+    check("Codex defers", defers("codex"))
+    check("so does the Antigravity CLI", defers("antigravity"))
+    check("and Grok Build", defers("grok"))
+    check("an override can front Codex anyway", !defers("codex", false))
+    // Not probed, which is all these three say.
+    check("Cursor is not listed", !defers("cursor"))
     check("nor VS Code", !defers("vscode"))
-    check("nor Codex", !defers("codex"))
+    check("nor LM Studio", !defers("lm-studio"))
     // The answer `scripts/facade-check.sh` depends on without saying so: its
     // token is issued to whatever name a developer's `import.json` named, which
     // is a faithful stand-in for every hand-minted one. An exception to
@@ -2822,13 +2829,6 @@ struct UnitCheck {
       viaFacade(ToolFacade.callName, "list_apps")
         == .rewrite(["name": "list_apps", "arguments": [:]]))
 
-    // Declared only where there is something to dispatch to. A server Bastion
-    // cannot classify keeps the three it had rather than gaining a fourth that
-    // would be a guess.
-    let withWrites = ToolFacade.declarations(
-      displayName: "App Store Connect", summary: "Apple's store.", toolCount: 85,
-      hasWriteDispatcher: true)
-    let withoutWrites = ToolFacade.declarations(
     // The hints have to agree with the split. Describe and search both ended by
     // naming the read dispatcher whatever the tool was, so a model that did as
     // it was told was refused on its first write. Through `route`, because a
@@ -2889,6 +2889,13 @@ struct UnitCheck {
       !answered(ToolFacade.searchName, ["query": ""], in: gated)
         .contains(ToolFacade.callWriteName))
 
+    // Declared only where there is something to dispatch to. A server Bastion
+    // cannot classify keeps the three it had rather than gaining a fourth that
+    // would be a guess.
+    let withWrites = ToolFacade.declarations(
+      displayName: "App Store Connect", summary: "Apple's store.", toolCount: 85,
+      hasWriteDispatcher: true)
+    let withoutWrites = ToolFacade.declarations(
       displayName: "App Store Connect", summary: "Apple's store.", toolCount: 85)
     check("a classified server is served four tools", withWrites.count == 4)
     check("an unclassified one is served three", withoutWrites.count == 3)
