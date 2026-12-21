@@ -5,8 +5,9 @@ and every token lives in `src/styles/global.css`. Deployed to Cloudflare Workers
 `wrangler`.
 
 Lint and format are **root-only**: `pnpm lint` and `pnpm format:check` from the repository root
-cover every workspace at once. oxfmt formats the `.css`, `.mjs` and `.ts` here and leaves `.astro`
-alone, so an Astro file's formatting is whatever you write.
+cover every workspace at once. oxfmt formats `.astro` files too, so run `pnpm format` after editing
+one. `astro.compressHTML` in `.oxfmtrc.json` must match `compressHTML` in `astro.config.mjs`: when
+it does not, the formatter adds spaces the page renders, such as one before a full stop.
 
 ## `src/assets/shots/` belongs to the pipeline
 
