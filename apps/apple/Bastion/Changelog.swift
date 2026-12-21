@@ -66,7 +66,82 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_46_1, v1_46_0, v1_45_0, v1_44_0, v1_43_0]
+  static let releases: [Release] = [v1_47_0, v1_46_1, v1_46_0, v1_45_0, v1_44_0]
+
+  // swift-format-ignore
+  private static let v1_47_0: Release = Release(
+    version: "1.47.0",
+    date: "2026-12-22",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Help › Check for Updates….",
+            body: [
+              "The Help menu checks for a new Bastion at once, as Settings › Updates › Check Now does.",
+            ]),
+        ]),
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 1,
+            headline: "Codex, Antigravity CLI and Grok Build get the real tool list.",
+            body: [
+              "All three now load a tool's schema on demand by themselves, so Bastion no longer puts its own search tools in front of theirs. For an older version that does not, set Fetches tool schemas itself to No in the client's settings.",
+            ]),
+          Entry(
+            ordinal: 2,
+            headline: "Built with Xcode 27 and the macOS 27 SDK.",
+            body: [
+              "Bastion still runs on macOS 26 and later.",
+            ]),
+          Entry(
+            ordinal: 3,
+            headline: "Updates come through Sparkle 2.11.0",
+            body: [
+              ", up from 2.10.1.",
+            ]),
+        ]),
+      Section(
+        name: "Fixed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 4,
+            headline: "Load tools on demand names the right tool for a write.",
+            body: [
+              "Search results and tool descriptions told the model to run everything through `bastion_call_tool`, which refuses writes, so a first write often failed and had to be retried. Descriptions now name `bastion_call_write_tool` for a write, and search results mark each one.",
+            ]),
+          Entry(
+            ordinal: 5,
+            headline: "Reloading a connector picks up a remote server's new tools.",
+            body: [
+              "With Load tools on demand, Bastion kept the tool list it had fetched from a server reached by URL for the whole session, so a tool added since could not be found by search. A reload now fetches the list again.",
+            ]),
+          Entry(
+            ordinal: 6,
+            headline: "A long error in the sidebar wraps normally.",
+            body: [
+              "When the window worked out its minimum size, a long workspace or gateway error could wrap one character per line.",
+            ]),
+        ]),
+      Section(
+        name: "Security",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 7,
+            headline: "The embedded Node runtime is 24.24.0",
+            body: [
+              ", up from 24.22.3, for Node's December 2026 security release. It carries npm 11.21.3.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_46_1: Release = Release(
@@ -185,87 +260,11 @@ nonisolated enum Changelog {
         ]),
     ])
 
-  // swift-format-ignore
-  private static let v1_43_0: Release = Release(
-    version: "1.43.0",
-    date: "2026-12-02",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Open the app when a client connects.",
-            body: [
-              "A server at a loopback address such as `127.0.0.1` now offers this on its card. When nothing answers there, Bastion opens the app you chose in the background, waits up to 20 seconds for its server, then sends the request. Clients that list tools when a session starts, Claude Code among them, open it then. The choice is kept on this Mac only and is never synced.",
-            ]),
-          Entry(
-            ordinal: 1,
-            headline: "The add-server sheet offers the same checkbox.",
-            body: [
-              "It is unticked, and suggests the app that sent the link.",
-            ]),
-        ]),
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 2,
-            headline: "Clearer errors when nothing answers at a loopback address.",
-            body: [
-              "Bastion says the app is probably not open, or that it was opened and its MCP server never answered.",
-            ]),
-        ]),
-    ])
-
   /// Work that is written down but not shipped.
   ///
   /// `nil` in any tagged build: CI asserts the CHANGELOG's head section is the
   /// tag's version, so there is no `[Unreleased]` left to emit by then. The
   /// pane shows it in debug builds only, where it is true of what is running.
-  // swift-format-ignore
-  private static let unreleasedRelease: Release = Release(
-    version: "Unreleased",
-    date: "",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Help › Check for Updates….",
-            body: [
-              "The Help menu checks for a new Bastion at once, as Settings › Updates › Check Now does.",
-            ]),
-        ]),
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 1,
-            headline: "Codex, Antigravity CLI and Grok Build get the real tool list.",
-            body: [
-              "All three now load a tool's schema on demand by themselves, so Bastion no longer puts its own search tools in front of theirs. For an older version that does not, set Fetches tool schemas itself to No in the client's settings.",
-            ]),
-        ]),
-      Section(
-        name: "Fixed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 2,
-            headline: "Load tools on demand names the right tool for a write.",
-            body: [
-              "Search results and tool descriptions told the model to run everything through `bastion_call_tool`, which refuses writes, so a first write often failed and had to be retried. Descriptions now name `bastion_call_write_tool` for a write, and search results mark each one.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  static let unreleased: Release? = unreleasedRelease
+  static let unreleased: Release? = nil
   // </generated:changelog>
 }

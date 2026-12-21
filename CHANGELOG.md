@@ -4,10 +4,12 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.46.1` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.47.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
-## [Unreleased]
+## [1.47.0] - 2026-12-22
+
+**Codex, Antigravity CLI and Grok Build get your real tool list.** They now load tool details on demand by themselves, so Bastion no longer adds a search step of its own. Help also gains Check for Updates….
 
 ### Added
 
@@ -20,6 +22,8 @@ are taken from this file, which is the curated summary.
   schema on demand by themselves, so Bastion no longer puts its own search tools in front of
   theirs. For an older version that does not, set Fetches tool schemas itself to No in the
   client's settings.
+- **Built with Xcode 27 and the macOS 27 SDK.** Bastion still runs on macOS 26 and later.
+- **Updates come through Sparkle 2.11.0**, up from 2.10.1.
 
 ### Fixed
 
@@ -27,6 +31,24 @@ are taken from this file, which is the curated summary.
   told the model to run everything through `bastion_call_tool`, which refuses writes, so a first
   write often failed and had to be retried. Descriptions now name `bastion_call_write_tool` for a
   write, and search results mark each one.
+- **Reloading a connector picks up a remote server's new tools.** With Load tools on demand,
+  Bastion kept the tool list it had fetched from a server reached by URL for the whole session,
+  so a tool added since could not be found by search. A reload now fetches the list again.
+- **A long error in the sidebar wraps normally.** When the window worked out its minimum size, a
+  long workspace or gateway error could wrap one character per line.
+
+### Security
+
+- **The embedded Node runtime is 24.24.0**, up from 24.22.3, for Node's December 2026 security
+  release. It carries npm 11.21.3.
+
+### Internal
+
+- The in-memory log is a ring buffer, so a full log no longer shifts every row for each new
+  call. An experimental compact log table is in the app but stays hidden unless
+  `BASTION_RENDER_LOG` is set; `docs/compact-log.md` has the measurements.
+- CI builds and releases on the Xcode 27 image, with current major versions of the GitHub
+  actions. The JavaScript dependencies are refreshed.
 
 ## [1.46.1] - 2026-12-05
 
