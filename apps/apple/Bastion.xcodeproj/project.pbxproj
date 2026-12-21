@@ -10,6 +10,7 @@
 		0BA571000000000000000021 /* Sparkle.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0BA571000000000000000020 /* Sparkle.framework */; };
 		0BA571000000000000000022 /* Sparkle.framework in Embed Frameworks */ = {isa = PBXBuildFile; fileRef = 0BA571000000000000000020 /* Sparkle.framework */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
 		0BA571000000000000000009 /* bastion-bridge in Embed Helper */ = {isa = PBXBuildFile; fileRef = 0BA571000000000000000001 /* bastion-bridge */; settings = {ATTRIBUTES = (CodeSignOnCopy, ); }; };
+		A71A5B0753AAC00000000003 /* RenderKitTable in Frameworks */ = {isa = PBXBuildFile; productRef = A71A5B0753AAC00000000001 /* RenderKitTable */; };
 		0FEEDB0753AAC00000000003 /* SupportKit in Frameworks */ = {isa = PBXBuildFile; productRef = 0FEEDB0753AAC00000000001 /* SupportKit */; };
 		0FEEDB0753AAC00000000004 /* SupportKitUI in Frameworks */ = {isa = PBXBuildFile; productRef = 0FEEDB0753AAC00000000002 /* SupportKitUI */; };
 		EE01ACCB63B7B21E23981D96 /* SupportKitMenuBar in Frameworks */ = {isa = PBXBuildFile; productRef = F6371549246E37AEE54ED883 /* SupportKitMenuBar */; };
@@ -89,6 +90,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				0BA571000000000000000021 /* Sparkle.framework in Frameworks */,
+				A71A5B0753AAC00000000003 /* RenderKitTable in Frameworks */,
 				0FEEDB0753AAC00000000003 /* SupportKit in Frameworks */,
 				0FEEDB0753AAC00000000004 /* SupportKitUI in Frameworks */,
 				EE01ACCB63B7B21E23981D96 /* SupportKitMenuBar in Frameworks */,
@@ -174,6 +176,7 @@
 			);
 			name = Bastion;
 			packageProductDependencies = (
+				A71A5B0753AAC00000000001 /* RenderKitTable */,
 				0FEEDB0753AAC00000000001 /* SupportKit */,
 				0FEEDB0753AAC00000000002 /* SupportKitUI */,
 				F6371549246E37AEE54ED883 /* SupportKitMenuBar */,
@@ -209,6 +212,7 @@
 			mainGroup = 09D8E514304323C100C66A5A;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				A71A5B0753AAC00000000000 /* XCLocalSwiftPackageReference "swift-render-kit" */,
 				0FEEDB0753AAC00000000000 /* XCRemoteSwiftPackageReference "swift-support-kit" */,
 				0FEEDB0753AAD00000000000 /* XCRemoteSwiftPackageReference "swift-mcp-kit" */,
 			);
@@ -534,7 +538,19 @@
 		};
 /* End XCRemoteSwiftPackageReference section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		A71A5B0753AAC00000000000 /* XCLocalSwiftPackageReference "swift-render-kit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = "Packages/swift-render-kit";
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCSwiftPackageProductDependency section */
+		A71A5B0753AAC00000000001 /* RenderKitTable */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A71A5B0753AAC00000000000 /* XCLocalSwiftPackageReference "swift-render-kit" */;
+			productName = RenderKitTable;
+		};
 		0FEEDB0753AAD00000000001 /* MCPKitWiring */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 0FEEDB0753AAD00000000000 /* XCRemoteSwiftPackageReference "swift-mcp-kit" */;

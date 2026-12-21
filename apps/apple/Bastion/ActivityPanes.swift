@@ -120,6 +120,18 @@ struct InstanceRow: View {
 // MARK: - Log
 
 struct LogPane: View {
+  private static let setting = ProcessInfo.processInfo.environment["BASTION_RENDER_LOG"]
+  private static let pilot = setting == "1" || setting == "direct"
+  private static let useDirect = setting == "direct"
+  struct Availability: Equatable {
+    var empty = true
+    var filteredEmpty = true
+  }
+  @State private var availability = Availability()
+  @State private var compact = Self.pilot
+  @State private var selectedLog: UUID?
+  @State private var logFormatRevision = 0
+  @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
   @State private var callsOnly = false
   @State private var following = true
   @State private var exported: String?
@@ -127,14 +139,18 @@ struct LogPane: View {
 
   private var entries: [LogStore.Entry] {
     let all = LogStore.shared.entries
-    let byLevel = callsOnly ? all.filter { $0.level == .call } : all
+    let byLevel = callsOnly ? all.filter { $0.level == .call } : Array(all)
     let needle = query.trimmingCharacters(in: .whitespaces)
     guard !needle.isEmpty else { return byLevel }
     return byLevel.filter { $0.matches(needle) }
   }
 
   var body: some View {
-    let shown = entries
+    let useTable = compact && !voiceOver && query.trimmingCharacters(in: .whitespaces).isEmpty
+    let direct = useTable && Self.useDirect
+    let shown = direct ? [] : entries
+    let empty = direct ? availability.empty : LogStore.shared.entries.isEmpty
+    let filteredEmpty = direct ? availability.filteredEmpty : shown.isEmpty
 
     VStack(alignment: .leading, spacing: 0) {
       HStack(spacing: 12) {
@@ -174,12 +190,13 @@ struct LogPane: View {
         }
         Button("Copy") {
           NSPasteboard.general.clearContents()
-          NSPasteboard.general.setString(shown.map(line).joined(separator: "\n"), forType: .string)
+          NSPasteboard.general.setString(
+            (direct ? entries : shown).map(line).joined(separator: "\n"), forType: .string)
         }
-        .disabled(shown.isEmpty)
+        .disabled(filteredEmpty)
         .help("Copy what is shown — the search and the filter both narrow it.")
         Button("Clear") { LogStore.shared.clear() }
-          .disabled(LogStore.shared.entries.isEmpty)
+          .disabled(empty)
         // The same panel the settings pane opens, not a route to it: a button
         // labelled "Export…" that produced a settings window was a button that
         // lied. `AuditExport` is the one copy of it.
@@ -207,65 +224,110 @@ struct LogPane: View {
       // loses every row but the selected one and the footer disappears. A List
       // takes the width it is given and scrolls its rows inside it, which is
       // the behaviour this needs and the reason the original window used one.
-      ScrollViewReader { proxy in
-        List {
-          ForEach(shown) { entry in
-            FeedRow(entry: entry, highlight: query.trimmingCharacters(in: .whitespaces))
-              .id(entry.id)
-              .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+      if useTable {
+        VStack(spacing: 0) {
+          CompactLog(
+            entries: shown, following: following, formatRevision: logFormatRevision,
+            selection: $selectedLog, callsOnly: callsOnly,
+            availability: direct ? $availability : nil
+          )
+          .onReceive(
+            NotificationCenter.default.publisher(for: NSLocale.currentLocaleDidChangeNotification)
+          ) { _ in
+            logFormatRevision &+= 1
+          }
+          .onReceive(NotificationCenter.default.publisher(for: .NSSystemTimeZoneDidChange)) { _ in
+            logFormatRevision &+= 1
+          }
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .overlay {
+            if filteredEmpty {
+              Text(empty ? "Nothing yet." : "Nothing matches this filter.").foregroundStyle(
+                .secondary)
+            }
+          }
+          if let selectedLog { LogDetail(id: selectedLog, callsOnly: callsOnly) }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) { disclaimer }
+      } else {
+        ScrollViewReader { proxy in
+          List {
+            ForEach(shown) { entry in
+              FeedRow(entry: entry, highlight: query.trimmingCharacters(in: .whitespaces))
+                .id(entry.id)
+                .listRowInsets(EdgeInsets(top: 2, leading: 8, bottom: 2, trailing: 8))
+                .listRowSeparator(.hidden)
+            }
+            // An empty anchor, so following the tail does not depend on the last
+            // entry still passing the filter.
+            Color.clear
+              .frame(height: 1)
+              .id(Self.tailAnchor)
+              .listRowInsets(EdgeInsets())
               .listRowSeparator(.hidden)
           }
-          // An empty anchor, so following the tail does not depend on the last
-          // entry still passing the filter.
-          Color.clear
-            .frame(height: 1)
-            .id(Self.tailAnchor)
-            .listRowInsets(EdgeInsets())
-            .listRowSeparator(.hidden)
-        }
-        .listStyle(.plain)
-        // Take the space available, never the space wanted. A `List` in a
-        // `VStack` reports an ideal height built from its rows, and the feed
-        // holds up to 2000 of them — so the detail column adopted that height,
-        // `NavigationSplitView` laid out both columns against it, and the
-        // window showed the top-left corner of something several screens tall:
-        // a sidebar scrolled to its selection with no footer, and a detail pane
-        // whose content began below the bottom of the window. Flexing here is
-        // what keeps the split view sized to the window instead.
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .textSelection(.enabled)
-        // The newest row's id, not the count: once the ring is full every
-        // append also trims a row, so the count stops moving and following
-        // stopped with it.
-        .onChange(of: LogStore.shared.entries.last?.id) {
-          guard following else { return }
-          withAnimation(.linear(duration: 0.1)) { proxy.scrollTo(Self.tailAnchor, anchor: .bottom) }
-        }
-        .overlay(alignment: .center) {
-          if shown.isEmpty {
-            Text(emptyReason)
-              .foregroundStyle(.secondary)
+          .listStyle(.plain)
+          // Take the space available, never the space wanted. A `List` in a
+          // `VStack` reports an ideal height built from its rows, and the feed
+          // holds up to 2000 of them — so the detail column adopted that height,
+          // `NavigationSplitView` laid out both columns against it, and the
+          // window showed the top-left corner of something several screens tall:
+          // a sidebar scrolled to its selection with no footer, and a detail pane
+          // whose content began below the bottom of the window. Flexing here is
+          // what keeps the split view sized to the window instead.
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .textSelection(.enabled)
+          // The newest row's id, not the count: once the ring is full every
+          // append also trims a row, so the count stops moving and following
+          // stopped with it.
+          .onChange(of: LogStore.shared.entries.last?.id) {
+            guard following else { return }
+            withAnimation(.linear(duration: 0.1)) {
+              proxy.scrollTo(Self.tailAnchor, anchor: .bottom)
+            }
           }
+          .overlay(alignment: .center) {
+            if shown.isEmpty {
+              Text(emptyReason)
+                .foregroundStyle(.secondary)
+            }
+          }
+          // `safeAreaInset`, not another row in the enclosing `VStack`.
+          //
+          // As a sibling in the stack this footer broke the entire window. Its
+          // long sentence wants `fixedSize(vertical:)` so that it wraps rather
+          // than truncates, and a wrapping `Text` in an `HStack` still reports the
+          // whole sentence as its *ideal* width — which the detail column adopts,
+          // and `NavigationSplitView` then lays both columns out against a width
+          // no window here can satisfy. What that looked like: a sidebar scrolled
+          // to its selected row with every other row and the sidebar footer gone,
+          // and a detail pane drawing nothing at all. Capping the text's width was
+          // tried and was not enough; the stack still consulted the ideal.
+          //
+          // An inset is laid out against a size that has already been decided, so
+          // it cannot feed back into it. The sidebar's own footer is attached this
+          // way for the same reason.
+          .safeAreaInset(edge: .bottom, spacing: 0) { disclaimer }
         }
-        // `safeAreaInset`, not another row in the enclosing `VStack`.
-        //
-        // As a sibling in the stack this footer broke the entire window. Its
-        // long sentence wants `fixedSize(vertical:)` so that it wraps rather
-        // than truncates, and a wrapping `Text` in an `HStack` still reports the
-        // whole sentence as its *ideal* width — which the detail column adopts,
-        // and `NavigationSplitView` then lays both columns out against a width
-        // no window here can satisfy. What that looked like: a sidebar scrolled
-        // to its selected row with every other row and the sidebar footer gone,
-        // and a detail pane drawing nothing at all. Capping the text's width was
-        // tried and was not enough; the stack still consulted the ideal.
-        //
-        // An inset is laid out against a size that has already been decided, so
-        // it cannot feed back into it. The sidebar's own footer is attached this
-        // way for the same reason.
-        .safeAreaInset(edge: .bottom, spacing: 0) { disclaimer }
       }
     }
     .frame(maxWidth: .infinity, maxHeight: .infinity)
+  }
+
+  // Keep selection updates local to the detail while the table observes its own feed.
+  private struct LogDetail: View {
+    let id: UUID
+    let callsOnly: Bool
+
+    var body: some View {
+      if let entry = LogStore.shared.entries.last(where: { $0.id == id }),
+        !callsOnly || entry.level == .call
+      {
+        Divider()
+        ScrollView { FeedRow(entry: entry).padding(8).textSelection(.enabled) }
+          .frame(height: 130).id(entry.id)
+      }
+    }
   }
 
   /// The limit of the claim, and the Follow switch.
@@ -325,6 +387,11 @@ struct LogPane: View {
             .lineLimit(1)
             .truncationMode(.middle)
             .help(exported)
+        }
+        if Self.pilot && !voiceOver {
+          Toggle("Compact", isOn: $compact)
+            .toggleStyle(.checkbox)
+            .help("Use the experimental table when search is empty.")
         }
         Toggle("Follow", isOn: $following)
           .toggleStyle(.checkbox)

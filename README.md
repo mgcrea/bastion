@@ -393,6 +393,8 @@ Six limitations worth knowing now:
 
 ## Working on it
 
+For Activity → Log rendering and benchmarks, see the [Compact Log pilot](docs/compact-log.md).
+
 Requires Xcode 27 (Swift 6.4) to build; the app runs on macOS 26.0 and later. The Swift half is `xcodebuild`, named by the Makefile rather than
 wrapped by it.
 

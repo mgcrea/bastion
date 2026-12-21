@@ -754,7 +754,14 @@ audit: app remote-check ## Assert the listener is loopback-only and refuses fore
 # none, and `audit-listener.sh` only ever sends the parser well-formed requests.
 # Malformed input against a parser that runs BEFORE authentication is exactly
 # the case worth having, and it needs no app at all.
-unit: ## Assert the translation, the parser, call capture, the audit chain, the tool-cost estimate, the usage rollup, the tool facade, the app launch ledger and the saved copy of a closed app, with no app and no network
+.PHONY: log-ring-check
+log-ring-check: ## Check log wraparound, snapshots, delayed replies and byte eviction
+	@mkdir -p apps/apple/.build
+	@sed '/^\/\/\/ Post a log line/,$$d' apps/apple/Bastion/Log.swift > apps/apple/.build/RingStore.swift
+	@swiftc -O apps/apple/.build/RingStore.swift scripts/log-ring-check.swift -o apps/apple/.build/log-ring-check
+	@apps/apple/.build/log-ring-check
+
+unit: log-ring-check ## Assert the translation, the parser, call capture, the audit chain, the tool-cost estimate, the usage rollup, the tool facade, the app launch ledger and the saved copy of a closed app, with no app and no network
 	@mkdir -p apps/apple/.build
 	@swiftc -O -o apps/apple/.build/unit-check \
 		apps/apple/Bastion/Dialect.swift \

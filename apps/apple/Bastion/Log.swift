@@ -107,7 +107,49 @@ final class LogStore {
   private let byteLimit = 4 * 1024 * 1024
   private var weight = 0
 
-  private(set) var entries: [Entry] = []
+  // Value snapshots share storage until the next write. Leave room for the
+  // new entry before onCall runs, then release evicted payloads immediately.
+  nonisolated struct Ring: RandomAccessCollection, MutableCollection {
+    private var slots: [Entry?] = []
+    private var head = 0
+    private(set) var endIndex = 0
+    var startIndex: Int { 0 }
+
+    private func slot(_ index: Int) -> Int {
+      precondition(index >= 0 && index < endIndex)
+      let offset = head + index
+      return offset < slots.count ? offset : offset - slots.count
+    }
+
+    subscript(index: Int) -> Entry {
+      get { slots[slot(index)]! }
+      set { slots[slot(index)] = newValue }
+    }
+
+    fileprivate mutating func append(_ entry: Entry) {
+      if endIndex == slots.count {
+        if head != 0 {
+          slots = Array(slots[head...] + slots[..<head])
+          head = 0
+        }
+        slots.append(entry)
+        endIndex += 1
+      } else {
+        endIndex += 1
+        slots[slot(endIndex - 1)] = entry
+      }
+    }
+
+    fileprivate mutating func popOldest() -> Entry {
+      let oldest = self[0]
+      slots[head] = nil
+      head = head + 1 == slots.count ? 0 : head + 1
+      endIndex -= 1
+      return oldest
+    }
+  }
+
+  private(set) var entries = Ring()
 
   func append(origin: String, level: Level, _ text: String) {
     add(Entry(at: Date(), origin: origin, level: level, text: text))
@@ -133,7 +175,8 @@ final class LogStore {
     // arrives after its row has gone — which used to mean the audit log
     // recorded the call as never answered.
     Self.onResult?(id, result, failed)
-    guard let index = entries.firstIndex(where: { $0.id == id }) else { return }
+    // Calls have unique IDs. Most replies belong to the newest few rows.
+    guard let index = entries.lastIndex(where: { $0.id == id }) else { return }
     weight -= entries[index].weight
     entries[index].result = result
     entries[index].failed = failed
@@ -175,12 +218,12 @@ final class LogStore {
     // drag the audit log, the chain, the signer and the Keychain in behind it.
     Self.onCall?(entry)
     while entries.count > limit || (weight > byteLimit && entries.count > 1) {
-      weight -= entries.removeFirst().weight
+      weight -= entries.popOldest().weight
     }
   }
 
   func clear() {
-    entries.removeAll()
+    entries = Ring()
     weight = 0
   }
 
