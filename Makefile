@@ -25,8 +25,9 @@ TEAM_ID := 75QE9PRT3V
 # the October 2026 security release (Brotli RCE, TLS hostname-check bypasses,
 # undici and the CA bundle); 24.22.3 is the November one (TLS server crash, http2
 # stream and memory bugs, SNI changing on resumption) and carries the same npm
-# 11.19.1, so the floor still holds.
-NODE_VERSION ?= 24.22.3
+# 11.19.1; 24.24.0 is the December one and carries npm 11.21.3, so the floor
+# still holds.
+NODE_VERSION ?= 24.24.0
 # arm64 ONLY, and this is not a size optimisation dressed up as one. The app
 # itself has no x86_64 slice — a Release build of Bastion and bastion-bridge is
 # arm64, measured, so an Intel Mac cannot launch the process that would spawn
@@ -56,8 +57,8 @@ STAGED       := apps/apple/.build/staged
 # into a process holding every credential the user owns, and `sign` asserts the
 # team that signed it, so a version that drifted under that allowance would be
 # trusted for something nobody measured.
-SPARKLE_VERSION   ?= 2.10.1
-SPARKLE_SHA256    := 4c2e48a3e50ebcc2c88a58a4c7264a1a99c3c31857ce754357afb9cdb323022a
+SPARKLE_VERSION   ?= 2.11.0
+SPARKLE_SHA256    := f5328479d1cc4474e22ee872b4bba05f1db736490aedf9edfa50cf07f98a6c15
 SPARKLE_VENDOR    := apps/apple/Vendor
 SPARKLE_FRAMEWORK := $(SPARKLE_VENDOR)/Sparkle.framework
 SPARKLE_TOOLS     := apps/apple/.build/sparkle-cache/bin
@@ -218,7 +219,7 @@ $(SPARKLE_STAMP):
 # rather than going unpinned.
 NODE_SUMS := apps/apple/.build/node-cache/SHASUMS256-v$(NODE_VERSION).txt
 NODE_PINS ?= \
-	24.22.3-arm64:ff6e17d4874b76d272212b908cc020d6e815fba5a6c7eaaa06add725840307fd
+	24.24.0-arm64:a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14
 
 node: ## Download, verify and stage the embedded node runtime and npm
 	@mkdir -p $(STAGED) apps/apple/.build/node-cache
