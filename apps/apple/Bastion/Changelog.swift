@@ -281,6 +281,17 @@ nonisolated enum Changelog {
               "A search field at the top of the main window's sidebar filters the server list as you type, by server name or profile. ⌘F puts the cursor in it.",
             ]),
         ]),
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 1,
+            headline: "Clients only get servers they can use.",
+            body: [
+              "A server that is switched off, or a profile that is not signed in or is missing a credential, no longer stays in your clients' configs to fail at the start of every session. Its entry returns by itself when you switch the server on or sign in.",
+            ]),
+        ]),
     ])
 
   // swift-format-ignore

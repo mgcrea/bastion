@@ -189,6 +189,37 @@ nonisolated enum CredentialStore {
       value: String(decoding: data, as: UTF8.self))
   }
 
+  // MARK: - Presence
+
+  private struct Presence {
+    var generation = 0
+    var onChange: (@Sendable () -> Void)?
+  }
+
+  private static let presence = OSAllocatedUnfairLock(initialState: Presence())
+
+  /// Moves whenever a credential appears or goes, so a cached listing can tell
+  /// it is out of date.
+  static var presenceGeneration: Int { presence.withLock { $0.generation } }
+
+  /// Called after a credential appears or goes, on whichever thread did it. Not
+  /// when one is replaced: a token refresh changes nothing about what is set.
+  static func onPresenceChange(_ handler: @escaping @Sendable () -> Void) {
+    presence.withLock { $0.onChange = handler }
+  }
+
+  private static func presenceChanged(_ scope: Scope) {
+    switch scope {
+    case .profile, .oauth: break
+    case .gatewayToken, .auditSigning, .internalHosts, .migration, .approvals: return
+    }
+    let handler = presence.withLock { state in
+      state.generation += 1
+      return state.onChange
+    }
+    handler?()
+  }
+
   static func deleteTokens(profile: String, server: String) throws {
     try delete(.oauth, account: oauthAccount(profile: profile, server: server))
   }
@@ -272,7 +303,8 @@ nonisolated enum CredentialStore {
     try add(query, data: data, account: account)
     // A login copy left by a pass that has not finished would otherwise come
     // back through the fallback the moment this one is deleted.
-    if usesDataProtection, !migrationDone { try? legacyDelete(scope, account: account) }
+    if usesDataProtection, !migrationDone { _ = try? legacyDelete(scope, account: account) }
+    presenceChanged(scope)
   }
 
   private static func add(_ base: [String: Any], data: Data, account: String) throws {
@@ -303,19 +335,26 @@ nonisolated enum CredentialStore {
     // fixture profile would otherwise write, or sweep, the developer's own
     // items. See `accounts` below for the read side of the same rule.
     if DemoSeed.isEnabled { return }
-    try rawDelete(baseQuery(scope, account: account), account: account)
+    // Deferred: the first delete may have worked when the second one throws.
+    var removed = false
+    defer { if removed { presenceChanged(scope) } }
+    removed = try rawDelete(baseQuery(scope, account: account), account: account)
     // Both sides while a pass is pending: a credential deleted only here would
     // come back through the fallback from a login copy no pass had moved yet.
     // Not after: the login side is never read again, and on a locked login
     // keychain a delete there could only prompt, or fail one that had worked.
-    if usesDataProtection, !migrationDone { try legacyDelete(scope, account: account) }
+    if usesDataProtection, !migrationDone {
+      removed = try legacyDelete(scope, account: account) || removed
+    }
   }
 
-  private static func rawDelete(_ query: [String: Any], account: String) throws {
+  /// Whether there was anything to delete.
+  private static func rawDelete(_ query: [String: Any], account: String) throws -> Bool {
     let status = SecItemDelete(query as CFDictionary)
     guard status == errSecSuccess || status == errSecItemNotFound else {
       throw StoreError.keychain(status, "delete \(account)")
     }
+    return status == errSecSuccess
   }
 
   /// Every account name stored under one scope.
@@ -333,6 +372,14 @@ nonisolated enum CredentialStore {
     let modern = rawAccounts(baseQuery(scope, account: nil), scope: scope)
     guard usesDataProtection, !migrationDone else { return modern }
     return KeychainMigration.union(modern: modern, legacy: legacyAccounts(scope))
+  }
+
+  /// The same, but throwing when either keychain refused. For a caller that acts
+  /// on an account being absent.
+  static func knownAccounts(_ scope: Scope) throws -> [String] {
+    let modern = try checkedModernAccounts(scope)
+    guard usesDataProtection, !migrationDone else { return modern }
+    return KeychainMigration.union(modern: modern, legacy: try checkedLegacyAccounts(scope))
   }
 
   /// The same, but a refusal is an error rather than an empty list. For the
@@ -380,7 +427,8 @@ nonisolated enum CredentialStore {
     try rawLookup(baseQuery(scope, account: account, legacy: true), account: account)
   }
 
-  static func legacyDelete(_ scope: Scope, account: String) throws {
+  @discardableResult
+  static func legacyDelete(_ scope: Scope, account: String) throws -> Bool {
     try rawDelete(baseQuery(scope, account: account, legacy: true), account: account)
   }
 

@@ -236,7 +236,8 @@ enum ClientWiringMerge {
   /// is left alone, because `isOurs` never claims it.
   ///
   /// `retiring` names profile/server pairs that are gone rather than renamed —
-  /// a deleted profile, whose entry no endpoint being written will ever match.
+  /// a deleted profile, or one Bastion would refuse to serve (see
+  /// `ClientEligibility`), whose entry no endpoint being written will match.
   /// It has to be passed in: every other entry this removes is recognised by
   /// colliding with something in `entries`, and a profile that no longer exists
   /// produces no entry to collide with. Without it a removed profile would

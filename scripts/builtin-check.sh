@@ -474,10 +474,29 @@ echo "Disabling"
 kill "$APP" 2>/dev/null || true
 wait "$APP" 2>/dev/null || true
 sleep 1
-"$BIN" --trial -gatewayPort "$PORT" >>/tmp/bastion-builtin.log 2>&1 &
+# A client of its own for the wiring checks below: a Claude Code config folder
+# nobody uses. Both keys go in as launch arguments, so nothing is left in the
+# Debug build's defaults, and no real client's config is written.
+WIRED="$(mktemp -d)/checkwire"
+mkdir -p "$WIRED" && echo '{"mcpServers":{"theirs":{"command":"npx"}}}' >"$WIRED/.claude.json"
+"$BIN" --trial -gatewayPort "$PORT" -claudeConfigDirs "(\"$WIRED\")" \
+  -claudeProfilesAdopted '("claude-code@checkwire")' >>/tmp/bastion-builtin.log 2>&1 &
 APP=$!
 for _ in $(seq 1 40); do nc -z 127.0.0.1 "$PORT" 2>/dev/null && break; sleep 0.25; done
 sleep 1
+
+# Only what Bastion could answer is written, and an entry goes and returns with
+# the switch and the credential. `bare` has no token until it is given one.
+tool checkrw upsert_profile '{"name":"bare","server":"checkscratch"}' >/dev/null
+wire() { tool checkrw wire_client '{"client":"claude-code@checkwire"}'; }
+FIRST="$(wire)"
+check  "a profile with its credential is wired"  "$(cat "$WIRED/.claude.json")" 's/one/checkscratch'
+absent "one without is not"                      "$(cat "$WIRED/.claude.json")" 's/bare/checkscratch'
+check  "and the reply says why"                  "$FIRST" 'CHECK_TOKEN'
+tool checkrw set_credential '{"profile":"bare","server":"checkscratch","variable":"CHECK_TOKEN","value":"s3cr3t-canary"}' >/dev/null
+wire >/dev/null
+check  "it is once it has one"                   "$(cat "$WIRED/.claude.json")" 's/bare/checkscratch'
+tool checkrw remove_profile '{"name":"bare","server":"checkscratch"}' >/dev/null
 
 tool checkrw disable_server '{"id":"checkscratch"}' >/dev/null
 check "a disabled server refuses with its own sentence" \
@@ -490,7 +509,19 @@ absent "and drops out of /health" \
 check "its profile survives being disabled" \
   "$(tool checkrw list_profiles '{"server":"checkscratch"}')" '"name":"one"'
 
+wire >/dev/null
+absent "its entry leaves a wired client" "$(cat "$WIRED/.claude.json")" 's/one/checkscratch'
+check  "and nobody else's does"          "$(cat "$WIRED/.claude.json")" 'theirs'
+check  "list_clients says it is left out" \
+  "$(tool checkrw list_clients '{}')" 'its server is switched off'
+
 tool checkrw enable_server '{"id":"checkscratch"}' >/dev/null
+wire >/dev/null
+check "its entry returns with the switch" "$(cat "$WIRED/.claude.json")" 's/one/checkscratch'
+tool checkrw unwire_client '{"client":"claude-code@checkwire"}' >/dev/null
+absent "and unwiring takes it out" "$(cat "$WIRED/.claude.json")" 'checkscratch'
+security delete-generic-password -s "$BUNDLE.gateway" -a "claude-code@checkwire" >/dev/null 2>&1 || true
+rm -rf "$(dirname "$WIRED")"
 check "and it answers again once enabled" \
   "$(curl -s --max-time 10 -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:$PORT/health")" \
   'checkscratch'

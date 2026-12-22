@@ -679,6 +679,7 @@ wiring-check: $(KIT_LIBRARY) ## Assert the config merge leaves other people's fi
 	@mkdir -p apps/apple/.build
 	@swiftc -O -I $(KIT_MODULE) -L $(KIT_MODULE) -lMCPKitWiring -o apps/apple/.build/wiring-check \
 		apps/apple/Bastion/ClientWiringMerge.swift \
+		apps/apple/Bastion/ClientEligibility.swift \
 		apps/apple/Bastion/ClientSettingsSplice.swift \
 		apps/apple/Bastion/ClientLockdown.swift \
 		apps/apple/Bastion/WorkspaceScope.swift \

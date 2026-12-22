@@ -119,6 +119,7 @@ struct WiringCheck {
     targetReadsBothShapes()
     renamedKeysMigrateOnlyWhenOurs()
     retiredProfileEntryIsRemoved()
+    withheldProfiles()
     renamedProfileLeavesOneEntry()
     jsonWriteIsIdempotent()
     prefixChangeLeavesOneEntry()
@@ -695,6 +696,44 @@ struct WiringCheck {
     check(
       "retiring never reaches an entry isOurs does not claim",
       (kept["mcpServers"] as? [String: Any])?["theirs"] != nil)
+  }
+
+  /// A profile Bastion would refuse to serve leaves the file and comes back.
+  static func withheldProfiles() {
+    print("\nWithheld profiles")
+    typealias E = ClientEligibility
+    check("a usable profile is written", E.withheld(isEnabled: true, missing: []) == nil)
+    check("a switched-off server is not", E.withheld(isEnabled: false, missing: []) == .serverOff)
+    check(
+      "nor a profile with nothing to sign in with",
+      E.withheld(isEnabled: true, missing: ["TOKEN"]) == .needsCredentials(["TOKEN"]))
+    check(
+      "a keychain that cannot be read withholds nothing",
+      E.withheld(isEnabled: true, missing: nil) == nil)
+    check(
+      "but a switched-off server is out whatever the keychain says",
+      E.withheld(isEnabled: false, missing: nil) == .serverOff)
+
+    check("a client left empty is remembered", E.remembers(entriesWritten: 0, withheld: 1) == true)
+    check("one that has an entry is not", E.remembers(entriesWritten: 1, withheld: 1) == false)
+    check(
+      "and writing nothing forgets nothing", E.remembers(entriesWritten: 0, withheld: 0) == nil)
+
+    let all = [
+      "prod-shopify": entry(httpReach("shopify")), "prod-stripe": entry(httpReach("stripe")),
+    ]
+    var before = all as [String: Any]
+    before["theirs"] = ["command": "npx"]
+    let without = ClientWiringMerge.merged(
+      into: ["mcpServers": before], rootKey: "mcpServers",
+      entries: all.filter { $0.key != "prod-stripe" }, retiring: ["prod/stripe"])
+    check(
+      "only its own entry goes",
+      Set((without["mcpServers"] as? [String: Any] ?? [:]).keys) == ["prod-shopify", "theirs"])
+    let back = ClientWiringMerge.merged(into: without, rootKey: "mcpServers", entries: all)
+    check(
+      "and signing in puts the file back as it was",
+      NSDictionary(dictionary: back).isEqual(to: ["mcpServers": before]))
   }
 
   /// The JSON half of `tomlWireIsIdempotent`.

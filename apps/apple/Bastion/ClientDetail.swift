@@ -38,9 +38,8 @@ struct ClientDetail: View {
   @State private var defersOverride = ""
 
   /// Every profile, which is what the pane draws keys from — not what Configure
-  /// writes. A profile whose server is switched off keeps its key, because the
-  /// file may still hold an entry under it and this pane's job is to say what is
-  /// in the file.
+  /// writes. A withheld profile keeps its key, because the file may still hold
+  /// an entry under it and this pane's job is to say what is in the file.
   /// Scoped profiles are not among them: they belong in project blocks, and the
   /// Workspaces card reports those. A scoped profile a workspace also makes
   /// global in this client is.
@@ -51,7 +50,7 @@ struct ClientDetail: View {
   /// The profiles Configure writes to the global block, and the only ones the
   /// audit is taken over.
   private var writable: [Profile] {
-    WorkspaceStore.shared.globalOnly(ProfileStore.shared.onEnabledServers, for: client.id)
+    WorkspaceStore.shared.globalOnly(ProfileStore.shared.forClients, for: client.id)
   }
 
   /// One entry Bastion would write — or one it wrote and no longer would — and
@@ -67,11 +66,10 @@ struct ClientDetail: View {
     /// it to the audit would make four JSON clients carry a state describing
     /// something their files cannot say.
     var isDisabled = false
-    /// The other switch, and the other end of it: this row's *server* is off in
-    /// Bastion. The entry is in the file and still points at Bastion, so it
-    /// audits as configured, and every request under it is refused at the
-    /// gateway. Kept out of the audit and out of what Configure writes.
-    var serverIsOff = false
+    /// Why Bastion would refuse every request under this entry, when it would.
+    /// The entry still points at Bastion, so it would audit as configured. Kept
+    /// out of the audit, and taken out of the file by the next write.
+    var withheld: ClientEligibility.Withheld?
   }
 
   /// Which entry a Remove button names, and where it lives.
@@ -110,12 +108,12 @@ struct ClientDetail: View {
     // from anywhere else.
     _ = ClientConfigRevision.shared.value
     let profiles = profiles
-    let off = Set(profiles.map(\.serverID)).subtracting(writable.map(\.serverID))
+    let withheld = ProfileStore.shared.withheldFromClients
     // Keyed off the full list, and identical to `keys(for: writable)` for every
     // profile in both: a key reads the profile's own name and server id and
     // nothing else, so which profiles happen to be in the list it was computed
-    // from cannot change any of them. Written this way so a row for a
-    // switched-off server names the key its entry is actually filed under.
+    // from cannot change any of them. Written this way so a row for a withheld
+    // profile names the key its entry is actually filed under.
     let keys = ClientWiring.keys(for: profiles)
     let ordered =
       profiles
@@ -130,10 +128,9 @@ struct ClientDetail: View {
     func unread(_ status: ClientWiring.Status) -> Snapshot {
       Snapshot(
         status: status,
-        // Switched-off servers drop out entirely here. There is no file to hold
-        // an entry for one, so all that is left to say about it is that Bastion
-        // would not write it.
-        rows: ordered.filter { !off.contains($0.profile.serverID) }.map {
+        // Withheld profiles drop out here. There is no file to hold an entry for
+        // one, and `withheldNote` says what is left out.
+        rows: ordered.filter { withheld[$0.profile] == nil }.map {
           Row(
             profile: $0.profile, key: $0.key, state: .missing,
             reach: reachLine(for: $0.profile))
@@ -155,14 +152,13 @@ struct ClientDetail: View {
       let state = ClientWiringMerge.state(
         of: servers, key: item.key,
         reach: ClientWiring.reach(for: item.profile, transport: client.transport))
-      let serverIsOff = off.contains(item.profile.serverID)
-      // A switched-off server earns a row only for an entry of ours that is
-      // really in this file — the one thing about it worth showing, since
-      // Bastion is refusing every request that entry produces. Not for
-      // `.missing`, which would be a row promising a write Configure will not
-      // make; and not for `.foreign`, which is somebody else's server and is
+      let withheld = withheld[item.profile]
+      // A withheld profile earns a row only for an entry of ours that is really
+      // in this file, since Bastion is refusing every request it produces. Not
+      // for `.missing`, which would be a row promising a write Configure will
+      // not make; and not for `.foreign`, which is somebody else's server and is
       // already listed, with its own Remove, further down the pane.
-      if serverIsOff {
+      if withheld != nil {
         switch state {
         case .missing, .foreign: return nil
         case .matches, .stale: break
@@ -172,25 +168,23 @@ struct ClientDetail: View {
         profile: item.profile, key: item.key, state: state,
         reach: reachLine(for: item.profile),
         isDisabled: config.disabled.contains(item.key),
-        serverIsOff: serverIsOff)
+        withheld: withheld)
     }
     return Snapshot(
       // The same states the rows draw, reduced. The header sentence and the
       // badges cannot disagree because there is only one computation.
       //
-      // Minus the switched-off servers: an entry Bastion refuses to serve and
-      // refuses to write is not a thing this client is missing, and counting it
-      // held a fully wired config at "not configured" until the server came
-      // back.
+      // Minus the withheld profiles: an entry Bastion refuses to serve and
+      // refuses to write is not a thing this client is missing.
       status: .audited(
         ClientWiringMerge.audit(
-          states: rows.filter { !$0.serverIsOff }
+          states: rows.filter { $0.withheld == nil }
             .map { (key: $0.key, label: $0.profile.serverID, state: $0.state) })),
       rows: rows,
       others: ClientWiringMerge.foreignEntries(in: servers),
       // Read against every profile that exists rather than the writable ones:
-      // a switched-off server's profile still serves its entry, and the row
-      // above already says so.
+      // a withheld profile still exists, and the row above already says why its
+      // entry is going.
       stale: ClientWiringMerge.staleEntries(in: servers, serving: ClientWiring.serving),
       // Claude Code's alone. Codex keeps its project scope in a
       // `.codex/config.toml` inside each repository rather than a block in this
@@ -372,16 +366,19 @@ struct ClientDetail: View {
         .fixedSize(horizontal: false, vertical: true)
       }
 
+      let holdsWithheld = snapshot.rows.contains { $0.withheld != nil }
+      let isEmptied = ClientWiring.isEmptied(client)
       HStack(spacing: 8) {
         Button("Configure") { wire() }
-          .disabled(writable.isEmpty || !client.isInstalled)
+          .disabled((writable.isEmpty && !holdsWithheld) || !client.isInstalled)
         // Named, because it is no longer the only Remove on this screen: every
         // foreign entry below carries one that takes out exactly that entry.
         // Offered only when there is something of ours to take out — a "Remove"
         // that rewrites a config to make no change is a write to somebody
-        // else's file for nothing.
+        // else's file for nothing. Or when Bastion is waiting to put some back,
+        // which this is the way to stop.
         Button("Remove Bastion's entries") { unwire() }
-          .disabled(!snapshot.hasOurEntries)
+          .disabled(!snapshot.hasOurEntries && !isEmptied)
         Button("Reveal in Finder") { ClientWiring.reveal(client) }
           .disabled(!client.isInstalled)
         Spacer()
@@ -391,8 +388,16 @@ struct ClientDetail: View {
         Text("No profiles yet. A client can only be wired to something that exists.")
           .font(.caption).foregroundStyle(.secondary)
       } else if writable.isEmpty {
-        Text("Every server with a profile is switched off. Nothing to write.")
-          .font(.caption).foregroundStyle(.secondary)
+        Text(
+          "Every profile is switched off or missing credentials. "
+            + (holdsWithheld
+              ? "Configure takes their entries out."
+              : isEmptied
+                ? "Bastion adds them here when they can be used. Remove Bastion's entries stops that."
+                : "Nothing to write.")
+        )
+        .font(.caption).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
       }
     }
   }
@@ -562,7 +567,7 @@ struct ClientDetail: View {
   /// with.
   private func billRows(_ snapshot: Snapshot, defers: Bool) -> (rows: [ContextBill.Row], live: Int)
   {
-    let live = snapshot.rows.filter { $0.state == .matches && !$0.isDisabled && !$0.serverIsOff }
+    let live = snapshot.rows.filter { $0.state == .matches && !$0.isDisabled && $0.withheld == nil }
     let rows = live.compactMap { ContextBill.row(profile: $0.profile, defers: defers) }
     return (rows.sorted { ($0.sentBytes, $0.profileID) > ($1.sentBytes, $1.profileID) }, live.count)
   }
@@ -652,6 +657,14 @@ struct ClientDetail: View {
             entryRow(row)
             if row.profile != snapshot.rows.last?.profile { Divider() }
           }
+        }
+        if let note = withheldNote(snapshot) {
+          Divider()
+          Text(note)
+            .font(.caption).foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        if !snapshot.rows.isEmpty {
 
           Divider()
           // The sentence that makes writing another app's config defensible at
@@ -668,6 +681,19 @@ struct ClientDetail: View {
     }
   }
 
+  /// The profiles left out of this file, so one that is not there does not read
+  /// as forgotten.
+  private func withheldNote(_ snapshot: Snapshot) -> String? {
+    let shown = Set(snapshot.rows.map(\.profile))
+    let withheld = ProfileStore.shared.withheldFromClients
+    // Workspace profiles too, where the client gets them per folder.
+    let candidates = client.hasProjectScope ? ProfileStore.shared.profiles : profiles
+    let names = candidates.filter { !shown.contains($0) }.sorted { $0.id < $1.id }
+      .compactMap { profile in withheld[profile].map { "\(profile.id) (\($0.label))" } }
+    guard !names.isEmpty else { return nil }
+    return "Left out until they can be used: \(names.joined(separator: ", "))."
+  }
+
   private func entryRow(_ row: Row) -> some View {
     VStack(alignment: .leading, spacing: 3) {
       HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -675,11 +701,9 @@ struct ClientDetail: View {
           .font(.system(.caption, design: .monospaced)).bold()
           .textSelection(.enabled)
         Spacer(minLength: 8)
-        // No badge for a switched-off server. Every one of them would be a
-        // claim about wiring, and the wiring is not what is wrong: the entry is
-        // exactly right and the door behind it is shut.
-        if row.serverIsOff {
-          Badge("server off", tint: .secondary)
+        // In place of the wiring's own badge: the wiring is not what is wrong.
+        if let withheld = row.withheld {
+          Badge(withheld.label, tint: .secondary)
         } else {
           stateBadge(row.state)
         }
@@ -694,17 +718,13 @@ struct ClientDetail: View {
       // on a pane that already has a lot to say.
       switch row.state {
       case .stale(let where_):
-        // The remedy has to name the switch when the switch is what is stopping
-        // it. Configure skips this row entirely while the server is off, so
-        // "Configure rewrites it" would be a promise the button does not keep.
-        Text(
-          row.serverIsOff
-            ? "Points at \(where_) right now. Switch the server back on and Configure rewrites it."
-            : "Points at \(where_) right now. Configure rewrites it."
-        )
-        .font(.caption2)
-        .foregroundStyle(row.serverIsOff ? AnyShapeStyle(.secondary) : AnyShapeStyle(.red))
-        .fixedSize(horizontal: false, vertical: true)
+        // Configure removes a withheld row rather than rewriting it, and the
+        // sentence below says so.
+        if row.withheld == nil {
+          Text("Points at \(where_) right now. Configure rewrites it.")
+            .font(.caption2).foregroundStyle(.red)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       case .foreign(let what):
         Text(
           "Already taken by \(what ?? "an entry Bastion did not write"). Configure will refuse "
@@ -719,20 +739,19 @@ struct ClientDetail: View {
       // client has switched off still points where it should, so it audits as
       // configured while the client runs none of it -- but unlike a silently
       // dropped config, the fact is a key in the file.
-      if row.isDisabled, !row.serverIsOff {
+      if row.isDisabled, row.withheld == nil {
         Text(
           "\(client.displayName) has this entry switched off. Configure turns it back on."
         )
         .font(.caption2).foregroundStyle(.orange)
         .fixedSize(horizontal: false, vertical: true)
       }
-      // The row Bastion's own switch produces. Left in the list rather than
-      // hidden, because it is in the file whether this pane draws it or not,
-      // and this is the only screen that reads the file.
-      if row.serverIsOff {
+      // Listed rather than hidden, because it is in the file whether this pane
+      // draws it or not, and this is the only screen that reads the file.
+      if let withheld = row.withheld {
         Text(
-          "'\(row.profile.serverID)' is switched off in Bastion, so requests under this entry "
-            + "are refused. Configure leaves it alone; Remove Bastion's entries takes it out."
+          "Requests under this entry are refused: \(withheld.reason). Configure takes it out, "
+            + "and Bastion puts it back when it can be used."
         )
         .font(.caption2).foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
@@ -741,7 +760,7 @@ struct ClientDetail: View {
     // Dimmed the same way the servers list dims a switched-off server, so the
     // two screens say the same thing about it without either having to explain
     // the other.
-    .opacity(row.serverIsOff ? 0.55 : 1)
+    .opacity(row.withheld == nil ? 1 : 0.55)
   }
 
   /// The per-entry counterpart to the header dot, in the same colours, so a row
@@ -1146,7 +1165,9 @@ struct ClientDetail: View {
       let backup = try ClientWiring.wire(client, profiles: profiles, force: force)
       collision = []
       result =
-        "Wrote \(profiles.count) entr\(profiles.count == 1 ? "y" : "ies") to \(client.configURL.path)."
+        (profiles.isEmpty
+          ? "Took out the entries that cannot be used from \(client.configURL.path)."
+          : "Wrote \(profiles.count) entr\(profiles.count == 1 ? "y" : "ies") to \(client.configURL.path).")
         + (backup.map { " Previous version saved as \($0.lastPathComponent)." } ?? "")
         + " Restart \(client.displayName) to pick them up."
     } catch ClientWiring.WireError.collision(let name, let keys) {

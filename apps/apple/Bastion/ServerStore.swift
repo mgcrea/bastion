@@ -520,6 +520,7 @@ final class ServerStore {
     sort()
     try save()
     reclaimProfiles()
+    ClientWiring.scheduleRewire()
     hostLog("servers", .info, "added '\(id)' from the catalog")
   }
 
@@ -702,6 +703,9 @@ final class ServerStore {
       }
     }
     reclaimProfiles()
+    // The definition decides which credentials a profile needs, and profiles
+    // may just have come back.
+    ClientWiring.scheduleRewire()
     hostLog("servers", .info, "saved custom server '\(id)'")
   }
 
@@ -744,16 +748,11 @@ final class ServerStore {
   /// about. Everything on disk stays: this is reversible by design, and
   /// `remove` is still how to mean "never again".
   ///
-  /// Client configs are deliberately left alone. Rewriting somebody's
-  /// `.claude.json` on a toggle is a much larger action than the toggle looks,
-  /// and a disabled server's entry failing with Bastion's own sentence is a
-  /// better outcome than an entry that silently vanished.
-  ///
-  /// Left alone is not the same as maintained, though, and it took a bug report
-  /// to tell the two apart: while an existing entry stays, nothing writes a new
-  /// one. `ProfileStore.onEnabledServers` is what Configure and `wire_client`
-  /// write from, so switching a server off and then wiring a client for a
-  /// different one no longer puts this one back.
+  /// Its entries leave every client Bastion keeps current, and come back when
+  /// it is switched on again. They used to stay, on the argument that failing
+  /// with Bastion's own sentence beats vanishing. In practice that sentence was
+  /// read by an agent at the start of every session, about a server somebody
+  /// had switched off on purpose.
   func setEnabled(_ enabled: Bool, for id: String) throws {
     guard let index = servers.firstIndex(where: { $0.id == id }) else {
       throw StoreError.notInList(id)
@@ -766,8 +765,6 @@ final class ServerStore {
       }
     }
     try save()
-    // Project blocks are written from the switched-on set, so they follow the
-    // switch. The global block is additive and is not changed by a disable.
     ClientWiring.rewire()
     hostLog("servers", .info, "\(enabled ? "enabled" : "disabled") '\(id)'")
   }

@@ -282,7 +282,8 @@ enum BuiltinTools {
       "disable_server", title: "Disable a server",
       "Stop a server answering and shut down any instance of it that is running. Its profiles, "
         + "their credentials and its downloaded code are all kept — this is 'not right now', not "
-        + "'never again'. Client configs are left untouched.",
+        + "'never again'. Clients Bastion configured lose their entries for it, and get them back "
+        + "when it is enabled again.",
       properties: ["id": schema("string", "The server id.")],
       required: ["id"], mutates: true),
 
@@ -571,8 +572,8 @@ enum BuiltinTools {
         "profiles": [
           "type": "array", "items": ["type": "string"],
           "description":
-            "Optional '<profile>/<server>' ids to wire. Defaults to every profile whose server is "
-            + "enabled.",
+            "Optional '<profile>/<server>' ids to wire. Defaults to every profile Bastion can "
+            + "serve: its server enabled and its credentials set.",
         ],
         "force": schema(
           "boolean",
@@ -1293,11 +1294,20 @@ enum BuiltinTools {
     return result
   }
 
+  /// Profiles no client gets, each with why, so an agent that finds one missing
+  /// from a config does not take it for a fault.
+  private static func withheldRows(among ids: Set<String>? = nil) -> [[String: Any]] {
+    ProfileStore.shared.withheldFromClients
+      .filter { ids?.contains($0.key.id) ?? true }
+      .sorted { $0.key.id < $1.key.id }
+      .map { ["profile": $0.key.id, "reason": $0.value.reason] }
+  }
+
   private static func listClients(_ arguments: [String: Any]) -> Any {
     // The same list `wire_client` writes from, so the status this reports is a
     // status that Configure can actually reach. Reported against every profile,
     // it named a switched-off server as missing and then refused to write it.
-    let profiles = ProfileStore.shared.onEnabledServers
+    let profiles = ProfileStore.shared.forClients
     // Installed only by default, matching the sidebar: a row about this Mac beats
     // a row describing a config file that does not exist.
     //
@@ -1338,6 +1348,8 @@ enum BuiltinTools {
     }
 
     var out: [String: Any] = ["clients": rows]
+    let withheld = withheldRows()
+    if !withheld.isEmpty { out["left_out_of_clients"] = withheld }
     let absent = all.filter { !$0.installed }.map(\.client)
     if !includeAbsent, !absent.isEmpty {
       out["not_installed"] = absent.map(\.id)
@@ -2047,14 +2059,21 @@ enum BuiltinTools {
       throw ToolError.noSuchClient(id: id, known: ClientWiring.all.map(\.id))
     }
 
-    var profiles = ProfileStore.shared.onEnabledServers
+    var profiles = ProfileStore.shared.forClients
+    var wantedIDs: Set<String>?
     if let wanted = arguments["profiles"] as? [String] {
       let set = Set(wanted)
+      wantedIDs = set
       profiles = profiles.filter { set.contains($0.id) }
       guard !profiles.isEmpty else {
+        let withheld = ProfileStore.shared.withheldFromClients
+          .filter { set.contains($0.key.id) }
+          .map { "\($0.key.id) cannot be wired: \($0.value.reason)" }
+          .sorted()
         throw ToolError.badArgument(
           name: "profiles",
-          expected: "'<profile>/<server>' ids that exist and whose server is enabled")
+          expected: "'<profile>/<server>' ids that exist and that Bastion can serve"
+            + (withheld.isEmpty ? "" : ". \(withheld.joined(separator: "; "))"))
       }
     }
 
@@ -2075,6 +2094,8 @@ enum BuiltinTools {
       "config_path": client.configURL.path,
     ]
     if let backup { out["backup"] = backup.path }
+    let withheld = withheldRows(among: wantedIDs)
+    if !withheld.isEmpty { out["left_out"] = withheld }
     out["note"] =
       "The config carries a revocable loopback token, never a credential. "
       + (client.transport == .bridge

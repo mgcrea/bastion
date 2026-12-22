@@ -963,10 +963,9 @@ private struct ClientDot: View {
     // this row to Bastion's writes. Without it there is nothing observable in
     // this body that a Configure changes.
     let _ = ClientConfigRevision.shared.value
-    // Switched-off servers excluded, exactly as in the pane this dot summarises
-    // and in what Configure writes. A dot that went amber for a server nobody
-    // can reach is a dot with no move behind it.
-    let status = ClientWiring.status(of: client, profiles: ProfileStore.shared.onEnabledServers)
+    // Only what Configure writes, exactly as in the pane this dot summarises. A
+    // dot that went amber for a server nobody can reach has no move behind it.
+    let status = ClientWiring.status(of: client, profiles: ProfileStore.shared.forClients)
     Circle()
       .fill(ClientWiring.tint(status))
       .frame(width: 7, height: 7)

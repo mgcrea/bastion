@@ -121,22 +121,38 @@ final class ProfileStore {
     profiles.first { $0.name == name && $0.serverID == server }
   }
 
-  /// The profiles a client can usefully be wired to: those whose server is
-  /// switched on.
+  /// The profiles that belong in a client's config: server switched on, and
+  /// something to authenticate with.
   ///
-  /// One definition, because two panes and two tools ask this same question and
-  /// they used to answer it differently. `wire_client` filtered switched-off
-  /// servers out; the Clients pane and `list_clients` did not — so the pane
-  /// audited a client as half-written over an entry nothing would serve, and
-  /// Configuring for one server put every switched-off server back into
-  /// somebody's config.
+  /// One definition, because the panes, the tools and the unattended rewire all
+  /// ask this question, and a pane that audits against a different list than
+  /// Configure writes from reports a gap nobody can close.
+  var forClients: [Profile] {
+    let withheld = withheldFromClients
+    return profiles.filter { withheld[$0] == nil }
+  }
+
+  /// The rest, each with why.
   ///
   /// Reads `ServerStore.shared.servers` rather than the lock-free snapshot: the
-  /// callers are SwiftUI bodies, and only the observable array makes a pane
+  /// callers include SwiftUI bodies, and only the observable array makes a pane
   /// redraw when the switch moves.
-  var onEnabledServers: [Profile] {
-    let enabled = Set(ServerStore.shared.servers.filter(\.isEnabled).map(\.id))
-    return profiles.filter { enabled.contains($0.serverID) }
+  var withheldFromClients: [Profile: ClientEligibility.Withheld] {
+    let servers = Dictionary(
+      ServerStore.shared.servers.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    let present = CredentialPresence.current
+    var out: [Profile: ClientEligibility.Withheld] = [:]
+    for profile in profiles {
+      guard let server = servers[profile.serverID] else {
+        out[profile] = .serverOff
+        continue
+      }
+      out[profile] = ClientEligibility.withheld(
+        isEnabled: server.isEnabled,
+        missing: server.isEnabled
+          ? present.map { CredentialPresence.missing(for: profile, server: server, in: $0) } : nil)
+    }
+    return out
   }
 
   // MARK: - Persistence
@@ -273,14 +289,15 @@ final class ProfileStore {
         ToolCostStore.shared.forget(profile.id)
         CapabilityStore.shared.forget(profile.id)
       }
+      // Not for the key, which an edit cannot change, but for whether the
+      // profile belongs in a client at all: a required value that is not a
+      // secret lives here and never passes through the Keychain.
+      if previous.values != profile.values { ClientWiring.scheduleRewire() }
     } else {
       profiles.append(profile)
       try save()
       // A new profile means a new entry in every configured client, and the
-      // save is the only moment that is known. Editing an EXISTING profile
-      // cannot change a key — `ClientWiring.keys(for:)` reads the profile's own
-      // name and server and nothing else — so the ordinary Save does not touch
-      // anybody's config.
+      // save is the only moment that is known.
       //
       // A profile named after a workspace joins it, so `rgis/ovh` lands where
       // the other `rgis` profiles already are. Only on creation: taking it out
@@ -955,6 +972,20 @@ nonisolated enum ProfileEnvironment {
   nonisolated static func missing(
     for profile: Profile, server: BastionServer, present: Set<String>
   ) -> [String] {
+    missing(
+      for: profile, server: server, present: present,
+      isAuthorized: CredentialStore.readTokens(profile: profile.name, server: server.id) != nil)
+  }
+
+  /// The same again, for one that also knows whether the profile is signed in.
+  ///
+  /// `isAuthorized` answers the `.oauth` modes. An autoclosure, because
+  /// finding out can mean decrypting a token set, and most servers have no such
+  /// mode.
+  nonisolated static func missing(
+    for profile: Profile, server: BastionServer, present: Set<String>,
+    isAuthorized: @autoclosure () -> Bool
+  ) -> [String] {
     var missing = server.env.filter { $0.isRequired && !present.contains($0.name) }
       .map(\.name)
 
@@ -972,7 +1003,7 @@ nonisolated enum ProfileEnvironment {
           // to learn about modes at all: an OAuth profile has no variable to be
           // missing, and naming one would send somebody looking for a field
           // that is supposed to stay empty.
-          return CredentialStore.readTokens(profile: profile.name, server: server.id) != nil
+          return isAuthorized()
         // A `.childOAuth` mode is NOT a gate, and this is the one place the
         // two OAuth kinds must part company. A remote server with no
         // credential can do nothing, so `.oauth` unsatisfied means unusable.

@@ -14,6 +14,12 @@ are taken from this file, which is the curated summary.
 - **Search your servers.** A search field at the top of the main window's sidebar filters the
   server list as you type, by server name or profile. ⌘F puts the cursor in it.
 
+### Changed
+
+- **Clients only get servers they can use.** A server that is switched off, or a profile that is
+  not signed in or is missing a credential, no longer stays in your clients' configs to fail at the
+  start of every session. Its entry returns by itself when you switch the server on or sign in.
+
 ## [1.47.0] - 2026-12-22
 
 **Codex, Antigravity CLI and Grok Build get your real tool list.** They now load tool details on demand by themselves, so Bastion no longer adds a search step of its own. Help also gains Check for Updates….

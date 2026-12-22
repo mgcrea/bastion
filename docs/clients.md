@@ -855,9 +855,8 @@ build: that one is somebody asking.
 
 The same launch pass also brings configs written under the older key scheme up
 to date, and it runs on **every** launch rather than once behind a flag. A
-one-shot cannot finish the job — a rewrite covers the profiles on switched-on
-servers, so a first launch that happened while a server was off would strand its
-entry under the old name for good. Repeating costs nothing because a write that
+one-shot cannot finish the job — a client whose config was locked or colliding on
+the first launch would keep its old names for good. Repeating costs nothing because a write that
 would change no bytes is refused before it takes a backup, in both formats.
 
 Removing a profile is the one case that needs telling rather than inferring:
@@ -934,13 +933,14 @@ others.
 
 ### Per entry
 
-| Badge              | Meaning                                                      | Remedy                           |
-| ------------------ | ------------------------------------------------------------ | -------------------------------- |
-| `configured`       | Ours, pointing where it should.                              | —                                |
-| `not written`      | No entry under that key.                                     | _Configure_                      |
-| `points elsewhere` | Ours, but at a previous build, port, or the other transport. | _Configure_ rewrites it.         |
-| `taken`            | Present, and **not** ours.                                   | Change the prefix, or remove it. |
-| `server off`       | Ours, and its server is switched off in Bastion.             | Switch the server back on.       |
+| Badge               | Meaning                                                      | Remedy                           |
+| ------------------- | ------------------------------------------------------------ | -------------------------------- |
+| `configured`        | Ours, pointing where it should.                              | —                                |
+| `not written`       | No entry under that key.                                     | _Configure_                      |
+| `points elsewhere`  | Ours, but at a previous build, port, or the other transport. | _Configure_ rewrites it.         |
+| `taken`             | Present, and **not** ours.                                   | Change the prefix, or remove it. |
+| `server off`        | Ours, and its server is switched off in Bastion.             | _Configure_ takes it out.        |
+| `needs credentials` | Ours, and its profile has nothing to authenticate with.      | Sign in, or _Configure_.         |
 
 The distinction between the last two is the whole point. `points elsewhere` is a
 drifted copy of ours and the remedy is to write over it; `taken` is somebody
@@ -953,25 +953,48 @@ collides ▸ stale ▸ not configured (when _all_ are missing) ▸ incomplete �
 configured. Header and badges are two renderings of one computation, which is how
 they are kept from disagreeing about a file neither of them owns.
 
-### Servers that are switched off
+### Profiles that are left out
 
-_Configure_ writes the profiles whose server is switched on, and only those. It
-is the same list `wire_client` writes from and the one `list_clients` and the
-sidebar dot report against, so a client is never wired to a server the gateway
-would refuse, and configuring a client for one server does not put every
-switched-off server back into its file.
+Bastion writes a profile to a client only while a request under it could be
+answered. Two things hold one back:
 
-Switching a server off does **not** rewrite anyone's config: that is a much
-larger action than the toggle looks, and an entry that fails with Bastion's own
-sentence is a better outcome than one that silently vanished. An entry already in
-the file therefore stays, and this is the pane that says so. The row remains,
-dimmed and badged `server off`, and it is left out of the header sentence — an
-entry Bastion refuses to serve and refuses to write is not something the client
-is missing. _Remove Bastion's entries_ takes it out, and switching the server
-back on returns the row to the audit.
+- its server is switched off;
+- it is missing a credential: a required variable is unset, or none of the
+  server's sign-in methods is satisfied. This is `ProfileEnvironment.missing`,
+  the same rule the gateway refuses a request by.
 
-A switched-off server with nothing in the file gets no row at all: `not written`
-would promise a write _Configure_ is not going to make.
+A server that signs itself in (`childOAuth`, such as Reddit) is never held back
+for that, because it can work signed out and only the running server knows.
+
+An entry for either used to stay in the file, on the argument that failing with
+Bastion's own sentence beats vanishing. In practice every session of every client
+connected to it at startup, failed, and handed the failure to the model.
+
+`ProfileStore.forClients` and `withheldFromClients` are the one definition.
+_Configure_, `wire_client`, `list_clients`, the pane, the sidebar dot and the
+per-folder entries all read it. Changes apply by themselves: switching a server,
+signing in or out, setting or removing a secret, and editing a profile's values
+or a server's definition each rewire the clients Bastion keeps current. `CredentialStore` reports a credential appearing or going,
+and not one being replaced, so a token refresh rewrites nothing. Sessions already
+running keep the servers they started with.
+
+**A Keychain that cannot be read withholds nothing.** Read as "signed out", a
+locked keychain would take every working entry out of every client.
+`CredentialPresence` therefore uses the listings that throw, and asks both
+keychains while a migration is unfinished. A Release build signed without the
+keychain entitlement cannot see the installed app's credentials, so it does not
+judge by them either.
+
+A client left with no entry at all is remembered as wired (`isWired` reads the
+file, which can no longer say so), so its entries come back too. _Remove
+Bastion's entries_ clears that.
+
+Fields set by hand on an entry, such as a timeout, go with it and do not come
+back.
+
+The pane names what is left out under the entries. A withheld profile gets a row
+only if its entry is still in the file, as in a client Bastion has not written
+since.
 
 ### The servers Bastion did not write
 
@@ -1023,12 +1046,11 @@ the entry would throw away a working one:
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | Filed under a key the current scheme would not write | A change of key scheme (prefix or format); `merged` drops the old one on the next write, because the endpoint is the same |
 | Pointing at a stale host or port                     | `state` reports it as _points elsewhere_ and Configure rewrites it                                                        |
-| A profile whose **server is switched off**           | The profile still exists. The row says `server off`, and the entry is correct                                             |
+| A profile that is **withheld**                       | The profile still exists. The row says why, and the next write takes the entry out                                        |
 | Anything `isOurs` does not claim                     | Somebody else's, permanently                                                                                              |
 
-The third is the one with teeth. `serving` is built from **every** profile and
-not from `onEnabledServers` the way `rewire` reads it, because otherwise
-flipping a server off would turn its correct entries into deletable ones.
+`serving` is built from **every** profile and not from `forClients` the way
+`rewire` reads it, so an entry is never called stale for a profile that exists.
 
 A renamed profile is the other kind of rename, and `merged` cannot see it: the endpoint changes
 along with the key. `ProfileStore.rename` names the old id in `retiring`, so each client ends up

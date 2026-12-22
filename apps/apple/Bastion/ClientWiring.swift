@@ -358,7 +358,7 @@ enum ClientWiring {
   /// Project key → the scoped profiles written there and the key each one
   /// gets. Empty for a client whose project blocks Bastion does not write.
   ///
-  /// Always computed from every profile on a switched-on server, whatever
+  /// Always computed from every profile that belongs in a client, whatever
   /// subset a caller of `wire` passed: the reconcile that consumes this removes
   /// what is not in it, so a partial answer would unwire the rest.
   static func projectEntries(for client: Client) -> [String: [Profile: String]] {
@@ -367,7 +367,7 @@ enum ClientWiring {
     // Claude Code would list it twice, once from each scope.
     let global = WorkspaceStore.shared.alsoGlobalIDs(for: client.id)
     var assigned = WorkspaceStore.shared.projectAssignments(
-      for: ProfileStore.shared.onEnabledServers.filter { !global.contains($0.id) })
+      for: ProfileStore.shared.forClients.filter { !global.contains($0.id) })
     // A file in a folder is not shared with the repository's worktrees the way
     // Claude Code's project block is, so each worktree gets its own.
     if client.projectFiles != nil {
@@ -649,8 +649,11 @@ enum ClientWiring {
     // not only the ones passed in, is what removes an entry written before its
     // profile was scoped, or before this client was taken off its list.
     let scoped = WorkspaceStore.shared.excludedFromGlobal(for: client.id)
-    let profiles = profiles.filter { !scoped.contains($0.id) }
-    let retiring = retiring.union(scoped)
+    // The same for a profile Bastion would refuse to serve: an entry for it
+    // fails in every session, so it leaves the file until it can answer.
+    let withheld = Set(ProfileStore.shared.withheldFromClients.keys.map(\.id))
+    let profiles = profiles.filter { !scoped.contains($0.id) && !withheld.contains($0.id) }
+    let retiring = retiring.union(scoped).union(withheld)
     let planned = projectEntries(for: client)
     let keys = keys(for: profiles)
     // Unreachable while the prefix was a constant; reachable the moment it is
@@ -736,6 +739,14 @@ enum ClientWiring {
       backup = try ClientWiringMerge.write(
         merged, to: client.configURL, backupSuffix: "bastion-backup", expecting: stamp)
     }
+    // Not the per-folder files, which are written after this and may fail. The
+    // ledger speaks for those that succeed.
+    let withheldHere = client.hasProjectScope ? withheld : withheld.subtracting(scoped)
+    if let isEmptied = ClientEligibility.remembers(
+      entriesWritten: entries.count + projectCount, withheld: withheldHere.count)
+    {
+      rememberEmptied(client, isEmptied)
+    }
     // Bastion has now written this file, so `rewire` may keep it current. A
     // no-op for every client with a single config file.
     ClaudeProfiles.adopt(client.id)
@@ -792,7 +803,7 @@ enum ClientWiring {
     // folders it shares with the installed Release app.
     SkillStore.shared.reconcile()
     guard autoWires else { return }
-    let profiles = ProfileStore.shared.onEnabledServers
+    let profiles = ProfileStore.shared.forClients
     let adopted = ClaudeProfiles.adopted()
     for client in all where client.isInstalled {
       // A discovered profile row is not Bastion's to keep current until Bastion
@@ -822,6 +833,24 @@ enum ClientWiring {
     // After the wiring above, so a profile wired this pass is current before
     // its allowlist is. Same gate: a Debug build never gets here.
     refreshLockdowns()
+  }
+
+  private static var rewireScheduled = false
+
+  /// `rewire`, once for a burst, after the change that asked for it is done.
+  ///
+  /// For whatever can change which profiles belong in a client. Saving one
+  /// profile can write several secrets and its values, and a sync pass edits
+  /// many.
+  static func scheduleRewire() {
+    guard !rewireScheduled else { return }
+    rewireScheduled = true
+    Task { @MainActor in
+      rewireScheduled = false
+      rewire()
+      // The panes show what is left out, which can change with no file written.
+      ClientConfigRevision.shared.bump()
+    }
   }
 
   /// Whether this instance may rewrite other applications' configs unasked.
@@ -865,9 +894,8 @@ enum ClientWiring {
   /// renames them in place rather than leaving two.
   ///
   /// Every launch rather than once behind a flag. A one-shot cannot finish the
-  /// job: `rewire` writes the profiles on switched-on servers, so a first
-  /// launch that happened while a server was off would strand its entry under
-  /// the old name permanently. Repeating is free because a write that changes
+  /// job: a client whose config was locked or colliding on the first launch
+  /// would keep its old names permanently. Repeating is free because a write that changes
   /// nothing is refused in `ClientWiringMerge.write`.
   static func migrateKeyScheme() {
     rewire()
@@ -888,12 +916,32 @@ enum ClientWiring {
     // Before the config is read: a client whose own file has gone missing or
     // will not parse still has folders of Bastion's to keep current.
     if client.projectFiles != nil, !ProjectFileLedger.folders(client.id).isEmpty { return true }
+    if isEmptied(client) { return true }
     guard hasConfig(client), let config = try? read(client) else { return false }
     if config.servers.values.contains(where: { ClientWiringMerge.isOurs($0) }) { return true }
     // A config whose every profile is scoped holds nothing of ours globally,
     // and still has to be kept current.
     return client.writesProjectBlocks
       && config.root.map(ClientWiringMerge.hasOurProjectEntries) == true
+  }
+
+  /// Clients whose last write left no entry of Bastion's, because every
+  /// profile they get is switched off or signed out. Still wired, though the
+  /// file cannot say so.
+  private static let emptiedKey = "clientsWithEveryProfileWithheld"
+
+  static func isEmptied(_ client: Client) -> Bool { emptied.contains(client.id) }
+
+  private static var emptied: Set<String> {
+    Set(UserDefaults.standard.stringArray(forKey: emptiedKey) ?? [])
+  }
+
+  private static func rememberEmptied(_ client: Client, _ isEmptied: Bool) {
+    var ids = emptied
+    guard isEmptied != ids.contains(client.id) else { return }
+    if isEmptied { ids.insert(client.id) } else { ids.remove(client.id) }
+    UserDefaults.standard.set(ids.sorted(), forKey: emptiedKey)
+    ClientConfigRevision.shared.bump()
   }
 
   @discardableResult
@@ -915,6 +963,7 @@ enum ClientWiring {
       }
     }
     let backup = try retryingIfChanged(client.configURL) { try unwireOnce(client) }
+    rememberEmptied(client, false)
     if client.projectFiles != nil { clearProjectFiles(client) }
     return backup
   }
@@ -980,11 +1029,9 @@ enum ClientWiring {
 
   /// Every `<profile>/<server>` Bastion currently serves.
   ///
-  /// EVERY profile, deliberately, and not `onEnabledServers` the way `rewire`
-  /// reads it. A switched-off server's profile still exists and its entry is
-  /// still correct — the door behind it is shut, which is what the row in the
-  /// pane says — so counting it as unserved would make `removeStaleEntries`
-  /// delete a good config the moment somebody flipped a switch.
+  /// EVERY profile, deliberately, and not `forClients` the way `rewire` reads
+  /// it. A withheld profile still exists, so an entry for it is not stale: it
+  /// has a row of its own in the pane, and the next write takes it out.
   static var serving: Set<String> {
     Set(ProfileStore.shared.profiles.map(\.id))
   }

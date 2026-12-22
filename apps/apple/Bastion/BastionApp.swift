@@ -103,6 +103,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       hostLog("gateway", .error, error.localizedDescription)
     }
 
+    // Before the pass below, so a sign-in that lands during it is not missed.
+    CredentialPresence.startFollowing()
     // After the gateway, because the entries it writes carry the port, and only
     // for clients already pointing at Bastion. A no-op in a Debug build and in
     // every check script that spawns one — see `ClientWiring.autoWires` — and a
