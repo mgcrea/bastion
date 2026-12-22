@@ -531,6 +531,27 @@ In a Debug build a checkout wins over an install, so dogfooding wants
 }
 ```
 
+### Checking a window change beside the installed app
+
+`make run` quits a running Bastion. To look at a change without that, start the Debug build by path:
+
+```sh
+APP=apps/apple/.build/Build/Products/Debug/Bastion.app
+open -g -n "$APP"      # starts it in the background; no window opens at launch
+open -g "$APP"         # once it is up, opens the main window
+open -g -n "$APP" --args -ScreenshotMode YES -ScreenshotStage running   # or the demo fixture
+```
+
+Read the port at the foot of its sidebar: it is the Debug build's own setting, and must not be the
+installed app's. The demo fixture is for layout only. It ignores sidebar selection and leaves out
+the server search field, so check either of those in a normal launch.
+
+The app does not link `SupportKitDriving`. Cupertino can still read it, select a row, press a button
+and set a field's value from behind, by its bundle identifier, but `key` and `type` bring it to the
+front. On 2026-12-22 `type` reported success three times with nothing reaching the search field;
+`key`, one letter at a time, did reach it on a later launch. The cause was not found, so read the
+field back before blaming the app.
+
 ## Licence
 
 Source-available for the app, so a program that holds every credential you own can be read and
