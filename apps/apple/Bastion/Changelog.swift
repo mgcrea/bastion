@@ -66,7 +66,36 @@ nonisolated enum Changelog {
   /// literal, and this one is releases of sections of entries of strings — the
   /// exact shape that turns into a multi-second type-check with no diagnostic.
   // swift-format-ignore
-  static let releases: [Release] = [v1_47_0, v1_46_1, v1_46_0, v1_45_0, v1_44_0]
+  static let releases: [Release] = [v1_48_0, v1_47_0, v1_46_1, v1_46_0, v1_45_0]
+
+  // swift-format-ignore
+  private static let v1_48_0: Release = Release(
+    version: "1.48.0",
+    date: "2026-12-22",
+    sections: [
+      Section(
+        name: "Added",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 0,
+            headline: "Search your servers.",
+            body: [
+              "A search field at the top of the main window's sidebar filters the server list as you type, by server name or profile. ⌘F puts the cursor in it.",
+            ]),
+        ]),
+      Section(
+        name: "Changed",
+        lead: [],
+        entries: [
+          Entry(
+            ordinal: 1,
+            headline: "Clients only get servers they can use.",
+            body: [
+              "A server that is switched off, or a profile that is not signed in or is missing a credential, no longer stays in your clients' configs to fail at the start of every session. Its entry returns by itself when you switch the server on or sign in, without anything you had added to it by hand, such as a timeout.",
+            ]),
+        ]),
+    ])
 
   // swift-format-ignore
   private static let v1_47_0: Release = Release(
@@ -231,70 +260,11 @@ nonisolated enum Changelog {
         ]),
     ])
 
-  // swift-format-ignore
-  private static let v1_44_0: Release = Release(
-    version: "1.44.0",
-    date: "2026-12-02",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Saved catalogs for local Mac apps.",
-            body: [
-              "Bastion saves each profile’s tool, resource, and prompt lists after the app answers. Clients can connect, browse the saved lists, and search for tools while the app is closed. Bastion keeps the copy on this Mac and refreshes it when the app answers again.",
-            ]),
-        ]),
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 1,
-            headline: "Open the app when a client needs it.",
-            body: [
-              "A tool call, resource read, or prompt request opens the app in the background. Describing a tool can start the app early so the call waits less. The app still opens on the first connection if Bastion needs a fresh copy, such as after the app updates.",
-            ]),
-        ]),
-    ])
-
   /// Work that is written down but not shipped.
   ///
   /// `nil` in any tagged build: CI asserts the CHANGELOG's head section is the
   /// tag's version, so there is no `[Unreleased]` left to emit by then. The
   /// pane shows it in debug builds only, where it is true of what is running.
-  // swift-format-ignore
-  private static let unreleasedRelease: Release = Release(
-    version: "Unreleased",
-    date: "",
-    sections: [
-      Section(
-        name: "Added",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 0,
-            headline: "Search your servers.",
-            body: [
-              "A search field at the top of the main window's sidebar filters the server list as you type, by server name or profile. ⌘F puts the cursor in it.",
-            ]),
-        ]),
-      Section(
-        name: "Changed",
-        lead: [],
-        entries: [
-          Entry(
-            ordinal: 1,
-            headline: "Clients only get servers they can use.",
-            body: [
-              "A server that is switched off, or a profile that is not signed in or is missing a credential, no longer stays in your clients' configs to fail at the start of every session. Its entry returns by itself when you switch the server on or sign in.",
-            ]),
-        ]),
-    ])
-
-  // swift-format-ignore
-  static let unreleased: Release? = unreleasedRelease
+  static let unreleased: Release? = nil
   // </generated:changelog>
 }

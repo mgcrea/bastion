@@ -4,10 +4,12 @@ Notable changes to this repository. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and every published artifact follows
 [semantic versioning](https://semver.org/spec/v2.0.0.html).
 
-The signed macOS app is tagged per release, `app-v1.47.0` being the newest. GitHub release notes
+The signed macOS app is tagged per release, `app-v1.48.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
-## [Unreleased]
+## [1.48.0] - 2026-12-22
+
+**Your AI clients only load servers they can use.** A server that is off or not signed in stays out of their configs until it works. The server list can also be searched.
 
 ### Added
 
@@ -18,7 +20,8 @@ are taken from this file, which is the curated summary.
 
 - **Clients only get servers they can use.** A server that is switched off, or a profile that is
   not signed in or is missing a credential, no longer stays in your clients' configs to fail at the
-  start of every session. Its entry returns by itself when you switch the server on or sign in.
+  start of every session. Its entry returns by itself when you switch the server on or sign in, without
+  anything you had added to it by hand, such as a timeout.
 
 ## [1.47.0] - 2026-12-22
 

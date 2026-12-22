@@ -344,7 +344,7 @@ export const TRIAL = {
  * before it. CI holds it to the pbxproj's MARKETING_VERSION, and
  * `src/data/changelog.ts` to a released section of CHANGELOG.md.
  */
-export const APP_VERSION = "1.47.0";
+export const APP_VERSION = "1.48.0";
 
 /**
  * The MCP clients Bastion can wire in one click.
