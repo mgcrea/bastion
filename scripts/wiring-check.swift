@@ -179,6 +179,7 @@ struct WiringCheck {
 
     mainPaneRawValues()
     workspaceSidebarSections()
+    sidebarSearch()
     workspaceMoves()
     collapsedServerSections()
     sidebarSelection()
@@ -2604,6 +2605,35 @@ struct WiringCheck {
     check(
       "Everywhere is present even when empty",
       allScoped.last?.kind == .everywhere && allScoped.last?.rows == [])
+  }
+
+  static func sidebarSearch() {
+    print("\nSidebar: search")
+    let sections = WorkspaceSidebar.sections(
+      servers: sidebarServers, profiles: sidebarProfiles, workspaces: sidebarWorkspaces)
+    let names = ["ovh": "OVHcloud", "shopify": "Shopify Admin", "fresh": "Café"]
+    func panes(_ query: String) -> [MainPane] {
+      WorkspaceSidebar.filtered(sections, query: query) { names[$0] }.flatMap(\.rows).map(\.pane)
+    }
+    let blank = WorkspaceSidebar.filtered(sections, query: "  ") { names[$0] }
+    check(
+      "a blank query keeps every section, empty ones too",
+      blank.map(\.kind) == sections.map(\.kind) && blank.map(\.rows) == sections.map(\.rows))
+    check("a name matches, whatever its case", panes("aDMIN") == [.server("shopify")])
+    check("or its accents", panes("cafe") == [.server("fresh")])
+    check("an id matches when the name does not", panes("fresh") == [.server("fresh")])
+    check(
+      "a split server is found in each section",
+      panes("ovhcloud") == [.scopedServer(workspace: "rgis", server: "ovh"), .server("ovh")])
+    check(
+      "a profile finds only the row that holds it",
+      panes("rgis") == [.scopedServer(workspace: "rgis", server: "ovh")])
+    check("every word has to match", panes("cloud mgcrea") == [.server("ovh")])
+    check(
+      "sections with no match go",
+      WorkspaceSidebar.filtered(sections, query: "admin") { names[$0] }.map(\.kind)
+        == [.everywhere])
+    check("no match is no section", panes("nothing").isEmpty)
   }
 
   static func workspaceMoves() {

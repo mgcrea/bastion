@@ -7,6 +7,13 @@ Notable changes to this repository. The format follows
 The signed macOS app is tagged per release, `app-v1.47.0` being the newest. GitHub release notes
 are taken from this file, which is the curated summary.
 
+## [Unreleased]
+
+### Added
+
+- **Search your servers.** A search field at the top of the main window's sidebar filters the
+  server list as you type, by server name or profile. ⌘F puts the cursor in it.
+
 ## [1.47.0] - 2026-12-22
 
 **Codex, Antigravity CLI and Grok Build get your real tool list.** They now load tool details on demand by themselves, so Bastion no longer adds a search step of its own. Help also gains Check for Updates….

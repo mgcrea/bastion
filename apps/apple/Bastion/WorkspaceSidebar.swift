@@ -123,6 +123,27 @@ nonisolated enum WorkspaceSidebar {
     return rows.first { $0.serverID == server }?.pane ?? pane
   }
 
+  /// The sections a search leaves: rows matching every word of `query`, and no
+  /// section without one. A blank query is no search, so empty workspaces stay.
+  ///
+  /// Words match a server's name or id, or a profile this row holds, so
+  /// `rgis ovh` finds one row of a split server and not the other.
+  static func filtered(
+    _ sections: [ServerSection], query: String, name: (String) -> String?
+  ) -> [ServerSection] {
+    let words = query.split(whereSeparator: \.isWhitespace)
+    guard !words.isEmpty else { return sections }
+    return sections.compactMap { section in
+      let rows = section.rows.filter { row in
+        let fields = [name(row.serverID) ?? "", row.serverID] + row.profileIDs
+        return words.allSatisfy { word in
+          fields.contains { $0.localizedStandardContains(word) }
+        }
+      }
+      return rows.isEmpty ? nil : ServerSection(kind: section.kind, rows: rows)
+    }
+  }
+
   /// `rgis` for `rgis/ovh`.
   private static func profileName(_ id: String) -> String {
     id.split(separator: "/", maxSplits: 1).first.map(String.init) ?? id

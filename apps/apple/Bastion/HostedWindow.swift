@@ -76,6 +76,13 @@ final class HostedWindow {
     return content.width >= required.width - 1 && content.height >= required.height - 1
   }
 
+  /// Whether `other` is this window, for a view that has to know its own closed:
+  /// the content outlives a close, so `onDisappear` is not that moment.
+  func owns(_ other: Any?) -> Bool {
+    guard let window else { return false }
+    return other as? NSWindow === window
+  }
+
   func show() {
     if window == nil {
       let hosting = NSHostingController(rootView: content())

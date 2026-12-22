@@ -29,6 +29,8 @@ enum MainWindowController {
 
   static func show() { hosted.show() }
 
+  static func owns(_ window: Any?) -> Bool { hosted.owns(window) }
+
   /// Open onto a particular pane.
   ///
   /// The default is written **before** the window is shown, so this works on a
@@ -88,6 +90,14 @@ struct MainView: View {
   /// Which section a dragged server row would land in; see `ServerDropHighlight`.
   @State private var dropHighlight = ServerDropHighlight()
 
+  /// What the sidebar's search field holds. Cleared when the window closes,
+  /// which this `@State` outlives: a list that opens already filtered reads as
+  /// servers gone missing.
+  @State private var serverQuery = ""
+  /// Sections closed during a search, forgotten when the query changes; see
+  /// `expansion`.
+  @State private var searchCollapsed: Set<ServerSectionKind> = []
+
   /// `List(selection:)` drives an `Optional` for a single selection, and the
   /// stored value is a `String` because that is what `@AppStorage` can hold.
   /// Bridging here rather than mirroring into `@State` keeps one source of
@@ -104,7 +114,13 @@ struct MainView: View {
       // Swallowed under a capture: `current` would ignore the write anyway, and
       // letting it through would put the stage's pane into the developer's own
       // `@AppStorage`.
-      set: { if !DemoSeed.isEnabled { selection = ($0 ?? .running).rawValue } })
+      //
+      // Nil is ignored during a search: it is the selected row being filtered
+      // out, not somebody leaving the pane they have open.
+      set: {
+        if DemoSeed.isEnabled || ($0 == nil && isSearching) { return }
+        selection = ($0 ?? .running).rawValue
+      })
   }
 
   /// The stage decides under a capture, and `@AppStorage` decides otherwise.
@@ -154,9 +170,23 @@ struct MainView: View {
     List(selection: pane) {
       // One section while there is no workspace, which is the sidebar this
       // always was, and then one per workspace with Everywhere last.
-      let sections = serverSections
+      let sections = shownSections
       ForEach(Array(sections.enumerated()), id: \.element.id) { index, section in
         serverSection(section, isFirst: index == 0)
+      }
+      if sections.isEmpty {
+        Section {
+          Text("No matching servers")
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .selectionDisabled()
+        } header: {
+          HStack(spacing: 4) {
+            Text("Servers")
+            Spacer()
+            serverHeaderButtons
+          }
+        }
       }
 
       // Installed only, and absent rather than empty when there are none. Which
@@ -199,6 +229,16 @@ struct MainView: View {
       }
     }
     .background(SidebarTableFeedback())
+    .modifier(ServerSearch(query: $serverQuery))
+    .onChange(of: serverQuery) { searchCollapsed = [] }
+    // A server opened from outside the list, the menu bar's or a handoff's,
+    // must have its row on show.
+    .onChange(of: selection) {
+      guard isSearching, let server = current.serverID,
+        !shownSections.contains(where: { $0.rows.contains { $0.serverID == server } })
+      else { return }
+      serverQuery = ""
+    }
     .environment(dropHighlight)
     .navigationSplitViewColumnWidth(min: Self.minimumSidebarWidth, ideal: 220, max: 280)
     .safeAreaInset(edge: .bottom) {
@@ -254,6 +294,16 @@ struct MainView: View {
       workspaces: workspaces.unreadable == nil ? workspaces.workspaces : [])
   }
 
+  private var isSearching: Bool { !serverQuery.allSatisfy(\.isWhitespace) }
+
+  /// What the list draws. The selection reads `serverSections` instead, so a
+  /// search never moves the highlight to another row.
+  private var shownSections: [ServerSection] {
+    WorkspaceSidebar.filtered(serverSections, query: serverQuery) {
+      ServerStore.shared.server(id: $0)?.displayName
+    }
+  }
+
   @ViewBuilder
   private func serverSection(_ section: ServerSection, isFirst: Bool) -> some View {
     switch section.kind {
@@ -269,7 +319,7 @@ struct MainView: View {
         // Bastion's own server is always in the list, so "empty" now means
         // "nothing but Bastion" — otherwise the sentence would never appear
         // again and a fresh install would look furnished when it is not.
-        if ServerStore.shared.servers.allSatisfy({ $0.origin == .builtin }) {
+        if !isSearching, ServerStore.shared.servers.allSatisfy({ $0.origin == .builtin }) {
           Text("None installed yet.")
             .font(.callout)
             .foregroundStyle(.tertiary)
@@ -449,15 +499,22 @@ struct MainView: View {
   }
 
   /// Per Mac and per section, through `CollapsedServerSections`. Always open
-  /// under a capture, whatever the developer left collapsed.
+  /// under a capture, whatever the developer left collapsed. A search opens
+  /// every section too, since a match inside a closed one would read as no
+  /// match, and what is closed during it is not remembered.
   private func expansion(_ kind: ServerSectionKind) -> Binding<Bool> {
     Binding(
       get: {
+        if isSearching { return !searchCollapsed.contains(kind) }
         guard !DemoSeed.isEnabled, let key = kind.collapseKey else { return true }
         return !CollapsedServerSections.decode(collapsedSections).contains(key)
       },
       set: { expanded in
         if DemoSeed.isEnabled { return }
+        if isSearching {
+          if expanded { searchCollapsed.remove(kind) } else { searchCollapsed.insert(kind) }
+          return
+        }
         collapsedSections = CollapsedServerSections.setting(
           kind, expanded: expanded, in: collapsedSections)
       })
@@ -735,6 +792,37 @@ struct MainView: View {
       LogPane()
     case .chat:
       ChatPane(chat: chat)
+    }
+  }
+}
+
+/// The sidebar's search field, and the ⌘F that `.searchable` does not claim by
+/// itself in this window.
+///
+/// Absent under a capture: the plates' height is measured so the last sidebar
+/// row clears the footer, and the video's crops name points in it. See
+/// `DemoSeed.contentSize`.
+private struct ServerSearch: ViewModifier {
+  @Binding var query: String
+  @FocusState private var isFocused: Bool
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if DemoSeed.isEnabled {
+      content
+    } else {
+      content
+        .searchable(text: $query, placement: .sidebar, prompt: "Search servers")
+        .searchFocused($isFocused)
+        .background {
+          Button("Search servers") { isFocused = true }
+            .keyboardShortcut("f")
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.willCloseNotification)) {
+          if MainWindowController.owns($0.object) { query = "" }
+        }
     }
   }
 }
